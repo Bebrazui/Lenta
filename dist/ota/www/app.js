@@ -591,13 +591,73 @@ function getFilteredItems() {
   return list;
 }
 
+function hideFeedNotice({ animate = true } = {}) {
+  const banner = els.errorsBanner;
+  if (!banner) return;
+  for (const prev of banner.getAnimations ? banner.getAnimations() : []) {
+    try { prev.cancel(); } catch { /* ignore */ }
+  }
+  if (banner.hidden) {
+    banner.replaceChildren();
+    return;
+  }
+  if (!animate || prefersReducedMotion() || typeof banner.animate !== 'function') {
+    banner.hidden = true;
+    banner.replaceChildren();
+    return;
+  }
+
+  const cs = getComputedStyle(banner);
+  const startHeight = banner.offsetHeight;
+  const startMargin = cs.marginBottom;
+  const startPadTop = cs.paddingTop;
+  const startPadBottom = cs.paddingBottom;
+
+  banner.style.overflow = 'hidden';
+  banner.style.pointerEvents = 'none';
+
+  const anim = banner.animate(
+    [
+      {
+        opacity: 1,
+        transform: 'translate3d(0, 0, 0)',
+        height: `${startHeight}px`,
+        marginBottom: startMargin,
+        paddingTop: startPadTop,
+        paddingBottom: startPadBottom,
+      },
+      {
+        opacity: 0,
+        transform: 'translate3d(0, -14px, 0)',
+        height: '0px',
+        marginBottom: '0px',
+        paddingTop: '0px',
+        paddingBottom: '0px',
+      },
+    ],
+    { duration: 240, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' }
+  );
+
+  anim.onfinish = () => {
+    try { anim.cancel(); } catch { /* ignore */ }
+    banner.style.overflow = '';
+    banner.style.pointerEvents = '';
+    banner.hidden = true;
+    banner.replaceChildren();
+  };
+}
+
 function showFeedNotice(message) {
   if (!els.errorsBanner) return;
   if (!message) {
-    els.errorsBanner.hidden = true;
-    els.errorsBanner.replaceChildren();
+    hideFeedNotice({ animate: true });
     return;
   }
+  for (const prev of els.errorsBanner.getAnimations ? els.errorsBanner.getAnimations() : []) {
+    try { prev.cancel(); } catch { /* ignore */ }
+  }
+  els.errorsBanner.style.overflow = '';
+  els.errorsBanner.style.pointerEvents = '';
   const ico = createSvgIcon('alert');
   ico.classList.add('notice-ico');
   const text = document.createElement('span');
@@ -609,10 +669,14 @@ function showFeedNotice(message) {
   closeBtn.setAttribute('aria-label', 'Скрыть уведомление');
   closeBtn.appendChild(createSvgIcon('close'));
   closeBtn.addEventListener('click', () => {
-    els.errorsBanner.hidden = true;
+    hideFeedNotice({ animate: true });
   });
+  const wasHidden = els.errorsBanner.hidden;
   els.errorsBanner.replaceChildren(ico, text, closeBtn);
   els.errorsBanner.hidden = false;
+  if (wasHidden) {
+    animatePanelEnter(els.errorsBanner, { y: -8, duration: 200 });
+  }
 }
 
 function renderErrors() {
@@ -1759,6 +1823,7 @@ function openArticle(item, cardEl, { fromHistory = false } = {}) {
   els.readerSheet.style.transform = '';
   els.readerSheet.hidden = false;
   if (els.readerScroll) els.readerScroll.scrollTop = 0;
+  document.documentElement.classList.add('is-sheet-open');
   document.body.style.overflow = 'hidden';
 
   if (playTransition) {
@@ -1896,6 +1961,7 @@ function closeSheets({ fromPopState = false, immediate = false } = {}) {
       topbarEl.style.transition = 'none';
       topbarEl.classList.toggle('is-scrolled', targetY > 14 && !isSearchOpen() && state.activeTab !== 'profile');
     }
+    document.documentElement.classList.remove('is-sheet-open');
     document.body.style.overflow = '';
     if (Math.abs(window.scrollY - targetY) > 1) {
       window.scrollTo(0, targetY);
@@ -2895,6 +2961,7 @@ function openSourcesSheet(initialSub = null) {
   els.sourcesSheet.style.transform = '';
   els.sourcesSheet.hidden = false;
   if (els.sourcesScroll) els.sourcesScroll.scrollTop = 0;
+  document.documentElement.classList.add('is-sheet-open');
   document.body.style.overflow = 'hidden';
   if (desktop) {
     animateDesktopSheet(els.sourcesSheet, true, 230);
