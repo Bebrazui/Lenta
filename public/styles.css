@@ -184,6 +184,12 @@ img {
 .topbar.is-scrolled.is-hidden-scroll {
   transform: translate3d(0, -120%, 0);
   opacity: 0;
+  pointer-events: none;
+}
+
+.topbar.is-hidden-scroll .brand-cluster,
+.topbar.is-hidden-scroll .topbar-actions {
+  pointer-events: none;
 }
 
 .topbar-row {
@@ -1665,7 +1671,7 @@ button > .ico { pointer-events: none; }
 .bookmark-btn { width: 36px; height: 36px; flex: 0 0 36px; position: relative; z-index: 2; }
 .news-card { min-width: 0; }
 .feed-container, .main-pane, .workbench { min-width: 0; max-width: 100%; }
-html, body { width: 100%; max-width: 100%; overflow-x: hidden; }
+html, body { width: 100%; max-width: 100%; overflow-x: clip; }
 
 @keyframes dock-enter {
   from {

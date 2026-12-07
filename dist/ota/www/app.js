@@ -2352,8 +2352,9 @@ function startApp() {
       if (e.detail === 0) setSortMode('time');
     });
 
-    let lastScrollY = window.scrollY;
-    let scrollDirAccum = 0;
+    let lastScrollY = Math.max(0, window.scrollY);
+    let upAnchorY = lastScrollY;
+    let downAnchorY = lastScrollY;
     const topbarEl = document.querySelector('.topbar');
     const brandClusterEl = topbarEl?.querySelector('.brand-cluster');
     const mainPaneEl = document.querySelector('.main-pane');
@@ -2369,42 +2370,43 @@ function startApp() {
     syncSortControlHost();
     window.addEventListener('resize', syncSortControlHost, { passive: true });
 
-    const syncTopbarScroll = (y, accum) => {
+    const syncTopbarScroll = (y) => {
       if (!topbarEl) return;
       const searchOpen = Boolean(els.searchBar && !els.searchBar.hidden);
+      const isMobile = window.matchMedia('(max-width: 767px)').matches;
       if (searchOpen || y <= 14) {
         topbarEl.classList.remove('is-scrolled', 'is-hidden-scroll');
+        upAnchorY = y;
+        downAnchorY = y;
         return;
       }
-      if (y > 16) {
-        topbarEl.classList.add('is-scrolled');
+      topbarEl.classList.add('is-scrolled');
+      if (!isMobile) {
+        topbarEl.classList.remove('is-hidden-scroll');
+        return;
       }
-      if (window.innerWidth <= 767) {
-        if (y > 120 && accum > 28) {
-          topbarEl.classList.add('is-hidden-scroll');
-        } else if (accum < -16) {
-          topbarEl.classList.remove('is-hidden-scroll');
-        }
-      } else {
+      if (y > 72 && y - upAnchorY >= 20) {
+        topbarEl.classList.add('is-hidden-scroll');
+      } else if (downAnchorY - y >= 14) {
         topbarEl.classList.remove('is-hidden-scroll');
       }
     };
-    syncTopbarScroll(lastScrollY, 0);
+    syncTopbarScroll(lastScrollY);
 
     window.addEventListener('scroll', () => {
-      const y = window.scrollY;
-      const delta = y - lastScrollY;
-      if ((delta > 0 && scrollDirAccum < 0) || (delta < 0 && scrollDirAccum > 0)) {
-        scrollDirAccum = 0;
+      const y = Math.max(0, window.scrollY);
+      if (y > lastScrollY) {
+        downAnchorY = y;
+      } else if (y < lastScrollY) {
+        upAnchorY = y;
       }
-      scrollDirAccum += delta;
-      syncTopbarScroll(y, scrollDirAccum);
-      if (sortControl && window.innerWidth <= 767) {
-        if (y <= 24) {
+      syncTopbarScroll(y);
+      if (sortControl && window.matchMedia('(max-width: 767px)').matches) {
+        if (y <= 20) {
           sortControl.classList.remove('is-hidden-scroll');
-        } else if (scrollDirAccum > 28) {
+        } else if (y > 72 && y - upAnchorY >= 20) {
           sortControl.classList.add('is-hidden-scroll');
-        } else if (scrollDirAccum < -16) {
+        } else if (downAnchorY - y >= 14) {
           sortControl.classList.remove('is-hidden-scroll');
         }
       }
