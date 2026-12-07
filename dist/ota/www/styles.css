@@ -308,7 +308,15 @@ img {
 .topbar.is-scrolled .topbar-actions {
   pointer-events: auto;
   background-color: var(--bg-hover);
-  border-color: var(--border-focus);
+  border-color: transparent;
+}
+
+.topbar.is-scrolled .topbar-actions .pill-btn:not(.is-active) {
+  background-color: transparent;
+}
+
+.topbar.is-scrolled .topbar-actions .pill-btn:not(.is-active):hover {
+  background-color: var(--bg-active);
 }
 
 .topbar.is-search-open {
