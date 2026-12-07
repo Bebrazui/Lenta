@@ -1,9 +1,9 @@
 {
-  "webVersion": 1796650506,
-  "apkVersionCode": 11,
-  "apkVersionName": "1.10",
+  "webVersion": 1796650698,
+  "apkVersionCode": 12,
+  "apkVersionName": "1.11",
   "apkUrl": "Lenta.apk",
-  "apkSha256": "e4c5383f5c74c2b166e9bda9b7d9cb8baa95790aa0d5f2819bb71ef30f5e3632",
+  "apkSha256": "5293d80972285eebba1bfb66df5078911399ed20e79cdeda114b4af132510a69",
   "files": {
     "index.html": {
       "url": "www/index.html",
@@ -15,7 +15,7 @@
     },
     "app.js": {
       "url": "www/app.js",
-      "sha256": "7059f9198d47ae4fcc70493f1f66e2935a1c4ff82a9cb2decf26bc9fec3652bb"
+      "sha256": "475c7cad4359b6c4e7d079a7fcdb28ac58e13b59cf85ac9b91b34daf6f9eae04"
     },
     "icon.svg": {
       "url": "www/icon.svg",

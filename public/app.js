@@ -37,7 +37,9 @@ const state = {
   savedScrollY: 0,
   entryReserveItems: Array.isArray(consumedReserve) ? consumedReserve : [],
   entryReserveIds: new Set((Array.isArray(consumedReserve) ? consumedReserve : []).map((i) => i && i.id).filter(Boolean)),
+  sessionReservedItems: [],
   sessionReservedIds: new Set(),
+  liveItemIds: new Set(),
   reserveSavedThisSession: false,
   pinnedItemMeta: new Map(),
   nextBatchSeq: 1,
@@ -2492,7 +2494,26 @@ function renderTopicSelect() {
   }
 }
 function getFilteredItems() {
-  let list = state.activeFilter === 'saved' ? [...state.bookmarks] : [...state.items];
+  let list;
+  if (state.activeFilter === 'saved') {
+    list = [...state.bookmarks];
+  } else if (state.sortMode === 'time') {
+    // Кэш/резерв не распространяется на «Свежее»: включаем отложенные свежие статьи и не подмешиваем стартовый резерв после загрузки ленты.
+    const seenKeys = new Set();
+    const hasLive = state.liveItemIds.size > 0;
+    list = [];
+    for (const item of [...state.items, ...state.sessionReservedItems]) {
+      if (!item || !item.id) continue;
+      if (hasLive && !state.liveItemIds.has(item.id)) continue;
+      const key = canonicalArticleKey(item) || item.id;
+      if (seenKeys.has(key) || seenKeys.has(item.id)) continue;
+      seenKeys.add(key);
+      seenKeys.add(item.id);
+      list.push(item);
+    }
+  } else {
+    list = [...state.items];
+  }
   if (state.activeFilter !== 'saved') {
     const disabledIds = new Set(state.sources.filter((s) => s.enabled === false).map((s) => s.id));
     list = list.filter((item) => !isItemRead(item) && (!item.sourceId || !disabledIds.has(item.sourceId)));
@@ -2515,11 +2536,7 @@ function getFilteredItems() {
       || (b.publishedAt || 0) - (a.publishedAt || 0)
     );
   } else {
-    list.sort((a, b) =>
-      (a._batchSeq ?? 0) - (b._batchSeq ?? 0)
-      || (a._pinIdx ?? 999999) - (b._pinIdx ?? 999999)
-      || (b.publishedAt || 0) - (a.publishedAt || 0)
-    );
+    list.sort((a, b) => (b.publishedAt || 0) - (a.publishedAt || 0));
   }
   return list;
 }
@@ -2597,6 +2614,9 @@ async function loadCatalogIfNeeded() {
 
 function applyReserveAndMergeFeed(freshItems, isPartial = false) {
   const fresh = Array.isArray(freshItems) ? freshItems : [];
+  for (const item of fresh) {
+    if (item && item.id) state.liveItemIds.add(item.id);
+  }
   if (!state.reserveSavedThisSession && fresh.length > 0) {
     const selected = new Set(state.preferences?.selectedTopics || []);
     const candidates = fresh.filter((item) => {
@@ -2614,6 +2634,7 @@ function applyReserveAndMergeFeed(freshItems, isPartial = false) {
       }
       const nextReserve = pool.slice(0, reserveCount);
       if (nextReserve.length > 0) {
+        state.sessionReservedItems = nextReserve;
         state.sessionReservedIds = new Set(nextReserve.map((item) => item.id));
         state.reserveSavedThisSession = true;
         saveJsonStorage(STORAGE_RESERVE_CACHE, nextReserve);
