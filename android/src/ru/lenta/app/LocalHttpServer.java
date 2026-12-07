@@ -715,7 +715,9 @@ public final class LocalHttpServer {
         List<JSONObject> parsed;
         if ("telegram".equals(kind)) {
             parsed = FeedParser.parseTelegramHtml(text, source);
-        } else if (url.contains("reddit.com") && (url.contains(".json") || text.trim().startsWith("{"))) {
+        } else if (res.contentType.toLowerCase(Locale.ROOT).contains("application/json")
+                || url.contains("reddit.com")
+                || text.trim().startsWith("{")) {
             parsed = FeedParser.parseRedditJson(text, source);
         } else {
             parsed = FeedParser.parseRssOrAtom(text, source);

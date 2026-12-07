@@ -808,8 +808,8 @@ public final class FeedParser {
         if (jsonText == null || jsonText.isEmpty()) return items;
         try {
             JSONObject payload = new JSONObject(jsonText);
-            JSONObject data = payload.optJSONObject("data");
-            JSONArray children = data != null ? data.optJSONArray("children") : null;
+            JSONObject dataObj = payload.optJSONObject("data");
+            JSONArray children = dataObj != null ? dataObj.optJSONArray("children") : payload.optJSONArray("data");
             if (children == null) return items;
 
             String sourceId = source.optString("id", "");
@@ -818,13 +818,15 @@ public final class FeedParser {
 
             for (int i = 0; i < children.length(); i++) {
                 JSONObject entry = children.optJSONObject(i);
-                JSONObject d = entry != null ? entry.optJSONObject("data") : null;
+                JSONObject nested = entry != null ? entry.optJSONObject("data") : null;
+                JSONObject d = nested != null ? nested : entry;
                 if (d == null || d.optBoolean("stickied", false)) continue;
 
                 String title = cleanTitle(d.optString("title", ""));
                 String permalink = d.optString("permalink", "");
                 String link = !permalink.isEmpty() ? "https://www.reddit.com" + permalink : resolveUrl(d.optString("url", ""), sourceUrl);
-                String selftext = d.optString("selftext", "").trim();
+                String rawSelf = d.optString("selftext", "").trim();
+                String selftext = ("[removed]".equals(rawSelf) || "[deleted]".equals(rawSelf)) ? "" : rawSelf;
                 List<String> paragraphs = new ArrayList<>();
                 if (!selftext.isEmpty()) {
                     for (String p : selftext.split("\\n{2,}")) {
@@ -908,6 +910,19 @@ public final class FeedParser {
             obj.put("kind", "telegram");
             obj.put("handle", handle);
             obj.put("url", "https://t.me/s/" + handle);
+            obj.put("enabled", true);
+            return obj;
+        }
+
+        Matcher redditSub = Pattern.compile("^(?:/?r/|(?:https?://)?(?:www\\.|old\\.|new\\.|sh\\.)?reddit\\.com/r/)([a-zA-Z0-9_]{2,})(?:/(?:hot|new|top|rising)?(?:/?\\.(?:rss|json))?|\\.(?:rss|json)|/)?(?:\\?.*)?$", Pattern.CASE_INSENSITIVE).matcher(raw);
+        if (redditSub.matches()) {
+            String sub = redditSub.group(1);
+            JSONObject obj = new JSONObject();
+            obj.put("id", "reddit_" + sub.toLowerCase(Locale.ROOT));
+            String cleanName = customName != null ? customName.trim() : "";
+            obj.put("name", cleanName.isEmpty() ? "r/" + sub : cleanName);
+            obj.put("kind", "rss");
+            obj.put("url", "https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=" + sub + "&limit=35&sort=desc");
             obj.put("enabled", true);
             return obj;
         }

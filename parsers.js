@@ -665,16 +665,21 @@ function parseRedditJson(jsonText, source) {
   } catch {
     return [];
   }
-  const children = payload?.data?.children;
-  if (!Array.isArray(children)) return [];
+  const children = Array.isArray(payload?.data?.children)
+    ? payload.data.children
+    : Array.isArray(payload?.data)
+      ? payload.data
+      : null;
+  if (!children) return [];
 
   const items = [];
   for (const entry of children) {
-    const d = entry?.data;
+    const d = entry?.data && typeof entry.data === 'object' ? entry.data : entry;
     if (!d || d.stickied) continue;
     const title = cleanTitle(d.title || '');
     const link = d.permalink ? `https://www.reddit.com${d.permalink}` : resolveUrl(d.url, source.url);
-    const selftext = String(d.selftext || '').trim();
+    const rawSelf = String(d.selftext || '').trim();
+    const selftext = rawSelf === '[removed]' || rawSelf === '[deleted]' ? '' : rawSelf;
     const paragraphs = selftext
       ? selftext.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean)
       : [];
@@ -735,6 +740,21 @@ function normalizeSourceInput(rawInput, customName) {
       kind: 'telegram',
       handle,
       url: `https://t.me/s/${handle}`,
+      enabled: true,
+    };
+  }
+
+  // Subreddit via Arctic Shift (Reddit .rss / .json endpoints return 429/403 without auth)
+  const redditMatch = raw.match(
+    /^(?:\/?r\/|(?:https?:\/\/)?(?:www\.|old\.|new\.|sh\.)?reddit\.com\/r\/)([a-zA-Z0-9_]{2,})(?:\/(?:hot|new|top|rising)?(?:\/?\.(?:rss|json))?|\.(?:rss|json)|\/)?(?:\?.*)?$/i
+  );
+  if (redditMatch) {
+    const sub = redditMatch[1];
+    return {
+      id: `reddit_${sub.toLowerCase()}`,
+      name: (customName || '').trim() || `r/${sub}`,
+      kind: 'rss',
+      url: `https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=${encodeURIComponent(sub)}&limit=35&sort=desc`,
       enabled: true,
     };
   }

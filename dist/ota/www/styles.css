@@ -1827,25 +1827,57 @@ button,
 
   .feed-container {
     padding: var(--space-4);
-    max-width: 1120px;
+    max-width: 1480px;
   }
 
   .feed-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-4);
+    gap: var(--space-3);
+  }
+
+  .news-card .card-media {
+    max-height: 196px;
+  }
+
+  .news-card .card-title {
+    font-size: 16px;
+  }
+
+  .news-card .card-summary {
+    font-size: 13px;
+    -webkit-line-clamp: 2;
   }
 
   .news-card.is-lead {
-    grid-column: 1 / -1;
+    grid-column: span 2;
     flex-direction: row;
     align-items: stretch;
   }
 
   .news-card.is-lead .card-media {
-    width: 52%;
+    width: 42%;
+    max-width: 340px;
+    max-height: 205px;
     margin-bottom: 0;
     margin-right: var(--space-2);
     aspect-ratio: 16 / 10;
+    flex-shrink: 0;
+  }
+
+  .news-card.is-lead .card-title {
+    font-size: 18px;
+  }
+}
+
+@media (min-width: 1140px) {
+  .feed-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1460px) {
+  .feed-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 

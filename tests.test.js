@@ -182,6 +182,34 @@ test('normalizeSourceInput handles Telegram handles, URLs, RSS URLs and rejects 
   assert.equal(rss.kind, 'rss');
   assert.equal(rss.url, 'https://nplus1.ru/rss');
 
+  const rdSub = normalizeSourceInput('r/LocalLLaMA');
+  assert.equal(rdSub.id, 'reddit_localllama');
+  assert.equal(rdSub.name, 'r/LocalLLaMA');
+  assert.match(rdSub.url, /^https:\/\/arctic-shift\.photon-reddit\.com\/api\/posts\/search\?subreddit=LocalLLaMA/);
+
+  const rdRss = normalizeSourceInput('https://www.reddit.com/r/technology/.rss');
+  assert.equal(rdRss.id, 'reddit_technology');
+  assert.match(rdRss.url, /^https:\/\/arctic-shift\.photon-reddit\.com\/api\/posts\/search\?subreddit=technology/);
+
+  const arcticParsed = parseRedditJson(
+    JSON.stringify({
+      data: [
+        {
+          id: 'arc1',
+          title: 'Arctic Shift post',
+          permalink: '/r/technology/comments/arc1/test/',
+          selftext: 'Hello Arctic Shift.',
+          created_utc: 1796643000,
+          subreddit_name_prefixed: 'r/technology',
+        },
+      ],
+    }),
+    rdRss
+  );
+  assert.equal(arcticParsed.length, 1);
+  assert.equal(arcticParsed[0].title, 'Arctic Shift post');
+  assert.equal(arcticParsed[0].link, 'https://www.reddit.com/r/technology/comments/arc1/test/');
+
   assert.throws(() => normalizeSourceInput('http://127.0.0.1:8080/rss'));
   assert.throws(() => normalizeSourceInput('http://localhost/feed'));
   assert.equal(isSafePublicUrl('http://192.168.1.1/test'), false);
