@@ -270,6 +270,23 @@ function createSvgIcon(name) {
     const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
     path.setAttribute('d', 'M2.5 4h11M6 4V2.5h4V4M4.5 4l.7 9.5h5.6L11.5 4');
     svg.appendChild(path);
+  } else if (name === 'alert') {
+    const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    circle.setAttribute('cx', '8');
+    circle.setAttribute('cy', '8');
+    circle.setAttribute('r', '6');
+    const line = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    line.setAttribute('d', 'M8 5v3.6');
+    const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    dot.setAttribute('cx', '8');
+    dot.setAttribute('cy', '11.2');
+    dot.setAttribute('r', '0.6');
+    dot.setAttribute('fill', 'currentColor');
+    svg.append(circle, line, dot);
+  } else if (name === 'close') {
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', 'M4.5 4.5 11.5 11.5M11.5 4.5 4.5 11.5');
+    svg.appendChild(path);
   }
 
   return svg;
@@ -338,16 +355,19 @@ function syncFullArticleToBookmark(item) {
 
 function canonicalArticleKey(item) {
   if (!item) return '';
+  if (typeof item._canonKey === 'string') return item._canonKey;
+  let key = item.id || '';
   if (item.link) {
     try {
       const u = new URL(item.link);
       for (const p of [...u.searchParams.keys()]) {
         if (p.startsWith('utm_') || p === 'from') u.searchParams.delete(p);
       }
-      return `${u.origin}${u.pathname.replace(/\/$/, '')}${u.search}`;
+      key = `${u.origin}${u.pathname.replace(/\/$/, '')}${u.search}`;
     } catch { /* fallback to id */ }
   }
-  return item.id || '';
+  item._canonKey = key;
+  return key;
 }
 
 function isItemRead(item) {
@@ -487,15 +507,51 @@ function getFilteredItems() {
   return list;
 }
 
-function renderErrors() {
-  if (!state.errors || state.errors.length === 0) {
+function showFeedNotice(message) {
+  if (!els.errorsBanner) return;
+  if (!message) {
     els.errorsBanner.hidden = true;
-    els.errorsBanner.textContent = '';
+    els.errorsBanner.replaceChildren();
     return;
   }
-  const names = state.errors.map((e) => `${e.sourceName} (${e.message})`).join('; ');
-  els.errorsBanner.textContent = `Не загрузились источники: ${names}`;
+  const ico = createSvgIcon('alert');
+  ico.classList.add('notice-ico');
+  const text = document.createElement('span');
+  text.className = 'notice-text';
+  text.textContent = message;
+  const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.className = 'notice-close';
+  closeBtn.setAttribute('aria-label', 'Скрыть уведомление');
+  closeBtn.appendChild(createSvgIcon('close'));
+  closeBtn.addEventListener('click', () => {
+    els.errorsBanner.hidden = true;
+  });
+  els.errorsBanner.replaceChildren(ico, text, closeBtn);
   els.errorsBanner.hidden = false;
+}
+
+function renderErrors() {
+  if (!state.errors || state.errors.length === 0) {
+    showFeedNotice('');
+    return;
+  }
+  if (!navigator.onLine) {
+    showFeedNotice('Нет подключения к сети. Показаны сохранённые новости.');
+    return;
+  }
+  const names = [];
+  for (const err of state.errors) {
+    const label = (err && err.sourceName ? String(err.sourceName) : 'Источник').trim();
+    if (label && !names.includes(label)) names.push(label);
+  }
+  const n = names.length;
+  const msg = n === 1
+    ? `Не удалось обновить ${names[0]}`
+    : n <= 3
+      ? `Не обновились: ${names.join(', ')}`
+      : `Не обновились ${n} источников (${names.slice(0, 2).join(', ')} и ещё ${n - 2})`;
+  showFeedNotice(msg);
 }
 
 function renderSkeletons() {
@@ -674,7 +730,10 @@ function getOrCreateNewsCard(item, isLead) {
   return card;
 }
 
+let feedRenderToken = 0;
+
 function renderFeed({ animate = false } = {}) {
+  const token = ++feedRenderToken;
   const list = getFilteredItems();
   if (list.length === 0) {
     els.feedList.replaceChildren();
@@ -688,14 +747,29 @@ function renderFeed({ animate = false } = {}) {
     return;
   }
 
-  const fragment = document.createDocumentFragment();
   let leadUsed = false;
-  for (const item of list) {
-    const isLead = !leadUsed && Boolean(item.image);
-    if (isLead) leadUsed = true;
-    fragment.appendChild(getOrCreateNewsCard(item, isLead));
-  }
-  els.feedList.replaceChildren(fragment);
+  const appendBatch = (startIdx, count) => {
+    const fragment = document.createDocumentFragment();
+    const end = Math.min(list.length, startIdx + count);
+    for (let i = startIdx; i < end; i++) {
+      const item = list[i];
+      const isLead = !leadUsed && Boolean(item.image);
+      if (isLead) leadUsed = true;
+      fragment.appendChild(getOrCreateNewsCard(item, isLead));
+    }
+    if (startIdx === 0) {
+      els.feedList.replaceChildren(fragment);
+    } else {
+      els.feedList.appendChild(fragment);
+    }
+    if (end < list.length) {
+      requestAnimationFrame(() => {
+        if (token === feedRenderToken) appendBatch(end, 36);
+      });
+    }
+  };
+
+  appendBatch(0, 24);
 
   if (animate && typeof els.feedList.animate === 'function' && !prefersReducedMotion()) {
     els.feedList.animate(
@@ -2068,8 +2142,7 @@ async function fetchFeed(forceRefresh = false, { quiet = false } = {}) {
   } catch (error) {
     if (state.items.length) {
       renderFeed();
-      els.errorsBanner.hidden = false;
-      els.errorsBanner.textContent = navigator.onLine ? 'Не удалось обновить ленту. Показаны сохранённые новости.' : 'Нет подключения. Показаны сохранённые новости.';
+      showFeedNotice(navigator.onLine ? 'Не удалось обновить ленту. Показаны сохранённые новости.' : 'Нет подключения. Показаны сохранённые новости.');
     } else if (!quiet) {
       els.feedList.replaceChildren();
       const box = document.createElement('div');
@@ -2872,6 +2945,8 @@ function startApp() {
       });
     };
 
+    let tabRenderRaf = 0;
+
     const setMainTab = (tab) => {
       if (!TABS.includes(tab)) return;
       updateTabVisual(tab);
@@ -2879,6 +2954,10 @@ function startApp() {
       const wasProfile = state.activeTab === 'profile';
       haptic(6);
       state.activeTab = tab;
+      if (tabRenderRaf) {
+        cancelAnimationFrame(tabRenderRaf);
+        tabRenderRaf = 0;
+      }
 
       if (tab === 'profile') {
         if (els.searchBar) els.searchBar.hidden = true;
@@ -2901,7 +2980,10 @@ function startApp() {
           }
           window.scrollTo({ top: 0, behavior: 'instant' });
         }
-        renderFeed({ animate: true });
+        tabRenderRaf = requestAnimationFrame(() => {
+          tabRenderRaf = 0;
+          if (state.activeTab !== 'profile') renderFeed({ animate: true });
+        });
       }
     };
     state.setMainTab = setMainTab;
