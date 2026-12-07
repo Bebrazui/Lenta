@@ -752,6 +752,22 @@ function getOrCreateNewsCard(item, isLead) {
 }
 
 let feedRenderToken = 0;
+let lastFeedColumnCount = 1;
+
+function getFeedColumnCount() {
+  const w = window.innerWidth;
+  if (w >= 1460) return 4;
+  if (w >= 1140) return 3;
+  if (w >= 900) return 2;
+  return 1;
+}
+
+function estimateCardWeight(item) {
+  const mediaH = item && item.image ? 210 : 0;
+  const titleLen = item && item.title ? String(item.title).length : 0;
+  const sumLen = item && item.summary ? String(item.summary).length : 0;
+  return mediaH + Math.min(175, titleLen * 1.05 + sumLen * 0.42) + 92;
+}
 
 function renderFeed({ animate = false } = {}) {
   const token = ++feedRenderToken;
@@ -768,29 +784,67 @@ function renderFeed({ animate = false } = {}) {
     return;
   }
 
-  let leadUsed = false;
-  const appendBatch = (startIdx, count) => {
-    const fragment = document.createDocumentFragment();
-    const end = Math.min(list.length, startIdx + count);
-    for (let i = startIdx; i < end; i++) {
-      const item = list[i];
-      const isLead = !leadUsed && Boolean(item.image);
-      if (isLead) leadUsed = true;
-      fragment.appendChild(getOrCreateNewsCard(item, isLead));
-    }
-    if (startIdx === 0) {
-      els.feedList.replaceChildren(fragment);
-    } else {
-      els.feedList.appendChild(fragment);
-    }
-    if (end < list.length) {
-      requestAnimationFrame(() => {
-        if (token === feedRenderToken) appendBatch(end, 36);
-      });
-    }
-  };
+  const colCount = getFeedColumnCount();
+  lastFeedColumnCount = colCount;
 
-  appendBatch(0, 24);
+  if (colCount > 1) {
+    const columns = [];
+    const colHeights = new Array(colCount).fill(0);
+    for (let c = 0; c < colCount; c++) {
+      const col = document.createElement('div');
+      col.className = 'feed-column';
+      columns.push(col);
+    }
+    els.feedList.replaceChildren(...columns);
+
+    const appendMasonryBatch = (startIdx, count) => {
+      const end = Math.min(list.length, startIdx + count);
+      const colFragments = columns.map(() => document.createDocumentFragment());
+      for (let i = startIdx; i < end; i++) {
+        const item = list[i];
+        let minCol = 0;
+        for (let c = 1; c < colCount; c++) {
+          if (colHeights[c] < colHeights[minCol]) minCol = c;
+        }
+        colFragments[minCol].appendChild(getOrCreateNewsCard(item, false));
+        colHeights[minCol] += estimateCardWeight(item);
+      }
+      columns.forEach((col, c) => {
+        if (colFragments[c].hasChildNodes()) col.appendChild(colFragments[c]);
+      });
+      if (end < list.length) {
+        requestAnimationFrame(() => {
+          if (token === feedRenderToken) appendMasonryBatch(end, 36);
+        });
+      }
+    };
+
+    appendMasonryBatch(0, 24);
+  } else {
+    let leadUsed = false;
+    const appendFlatBatch = (startIdx, count) => {
+      const fragment = document.createDocumentFragment();
+      const end = Math.min(list.length, startIdx + count);
+      for (let i = startIdx; i < end; i++) {
+        const item = list[i];
+        const isLead = !leadUsed && Boolean(item.image);
+        if (isLead) leadUsed = true;
+        fragment.appendChild(getOrCreateNewsCard(item, isLead));
+      }
+      if (startIdx === 0) {
+        els.feedList.replaceChildren(fragment);
+      } else {
+        els.feedList.appendChild(fragment);
+      }
+      if (end < list.length) {
+        requestAnimationFrame(() => {
+          if (token === feedRenderToken) appendFlatBatch(end, 36);
+        });
+      }
+    };
+
+    appendFlatBatch(0, 24);
+  }
 
   if (animate && typeof els.feedList.animate === 'function' && !prefersReducedMotion()) {
     els.feedList.animate(
@@ -1417,12 +1471,12 @@ function removeCardWithoutRerender(cardEl) {
     const key = cardEl.dataset.canonicalKey;
     cardEl.remove();
     if (key) {
-      for (const dup of Array.from(els.feedList.children)) {
+      for (const dup of Array.from(els.feedList.querySelectorAll('.news-card'))) {
         if (dup.dataset && dup.dataset.canonicalKey === key) dup.remove();
       }
     }
   }
-  if (els.feedList.children.length === 0) {
+  if (!els.feedList.querySelector('.news-card')) {
     renderFeed();
   }
 }
@@ -1445,7 +1499,8 @@ function retireReadCard(cardEl) {
     return;
   }
 
-  const allCards = Array.from(els.feedList.children);
+  const parentContainer = cardEl.parentElement || els.feedList;
+  const allCards = Array.from(parentContainer.children);
   const idx = allCards.indexOf(cardEl);
   if (idx === -1) {
     removeCardWithoutRerender(cardEl);
@@ -3100,6 +3155,9 @@ function startApp() {
         if (sortControl.parentElement !== mainPaneEl) mainPaneEl.appendChild(sortControl);
       } else {
         if (sortControl.parentElement !== brandClusterEl) brandClusterEl.appendChild(sortControl);
+      }
+      if (state.activeTab !== 'profile' && state.items.length && getFeedColumnCount() !== lastFeedColumnCount) {
+        renderFeed();
       }
     };
     syncSortControlHost();
