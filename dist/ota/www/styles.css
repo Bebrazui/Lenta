@@ -1184,45 +1184,90 @@ img {
   border-top: 1px solid var(--border-subtle);
 }
 
-/* Вкладки настроек */
-.settings-tabs {
-  flex: 0 0 auto;
+/* Главный список настроек и подразделы */
+.settings-section-title {
+  margin: var(--space-1) var(--space-1) var(--space-2);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+.settings-menu-list {
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius-panel);
+  background-color: var(--bg-card);
+  overflow: hidden;
+  margin-bottom: var(--space-4);
+}
+
+.settings-menu-row {
   display: flex;
   align-items: center;
-  gap: var(--space-1);
-  padding: var(--space-2) var(--space-3);
-  border-bottom: 1px solid var(--border-subtle);
-  background-color: var(--bg-page);
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.settings-tabs::-webkit-scrollbar {
-  display: none;
-}
-
-.settings-tab {
-  flex: 0 0 auto;
-  height: 34px;
+  justify-content: space-between;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 50px;
   padding: 0 var(--space-3);
-  border: 1px solid transparent;
-  border-radius: var(--radius-pill);
-  background-color: var(--bg-app);
-  color: var(--text-muted);
-  font-size: 13px;
+  border: none;
+  border-bottom: 1px solid var(--border-subtle);
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 14px;
   font-weight: 500;
-  white-space: nowrap;
+  text-align: left;
   cursor: pointer;
-  transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease;
 }
 
-.settings-tab[hidden] {
-  display: none;
+.settings-menu-row:last-child {
+  border-bottom: none;
 }
 
-.settings-tab.is-active {
-  background-color: var(--text-primary);
-  color: var(--bg-page);
+.settings-menu-row:hover {
+  background-color: var(--bg-hover);
+}
+
+.settings-menu-row:active {
+  background-color: var(--bg-active);
+}
+
+.settings-menu-left {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.settings-menu-ico {
+  width: 18px;
+  height: 18px;
+  color: var(--text-muted);
+}
+
+.settings-menu-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-menu-right {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-shrink: 0;
+}
+
+.settings-menu-val {
+  font-size: 13px;
+  color: var(--text-dim);
+}
+
+.settings-menu-chevron {
+  width: 14px;
+  height: 14px;
+  color: var(--text-dim);
 }
 
 .settings-pane {

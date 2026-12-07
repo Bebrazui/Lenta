@@ -163,29 +163,99 @@
     </div>
   </section>
 
-  <!-- Настройки ленты: темы, приоритеты и источники -->
+  <!-- Настройки: список разделов и вложенные экраны -->
   <section class="sheet" id="sources-sheet" hidden aria-modal="true" role="dialog" aria-labelledby="sources-title">
     <header class="sheet-header">
       <button type="button" class="sheet-back-btn" id="btn-sources-close">
         <svg class="ico" viewBox="0 0 16 16" aria-hidden="true">
           <path d="m10 3.5-4.5 4.5 4.5 4.5" />
         </svg>
-        <span>Назад</span>
+        <span id="btn-sources-back-label">Лента</span>
       </button>
-      <h2 class="sheet-title" id="sources-title">Настройки ленты</h2>
+      <h2 class="sheet-title" id="sources-title">Настройки</h2>
       <div class="sheet-actions"></div>
     </header>
 
-    <nav class="settings-tabs" id="settings-tabs" role="tablist" aria-label="Разделы настроек">
-      <button type="button" class="settings-tab is-active" id="tab-btn-topics" data-tab="topics" role="tab" aria-selected="true">Темы</button>
-      <button type="button" class="settings-tab" id="tab-btn-sources" data-tab="sources" role="tab" aria-selected="false">Источники</button>
-      <button type="button" class="settings-tab" id="tab-btn-history" data-tab="history" role="tab" aria-selected="false">История</button>
-      <button type="button" class="settings-tab" id="tab-btn-updates" data-tab="updates" role="tab" aria-selected="false" hidden>Обновления</button>
-    </nav>
-
     <div class="sheet-scroll" id="sources-scroll">
       <div class="sources-body">
-        <div class="settings-pane" id="tab-pane-topics" data-tab-pane="topics" role="tabpanel">
+        <div class="settings-pane" id="settings-menu-pane" data-tab-pane="menu">
+          <div class="settings-section-title">Лента</div>
+          <div class="settings-menu-list">
+            <button type="button" class="settings-menu-row" data-settings-open="topics">
+              <span class="settings-menu-left">
+                <svg class="ico settings-menu-ico" viewBox="0 0 16 16" aria-hidden="true">
+                  <line x1="2.5" y1="4.5" x2="13.5" y2="4.5" />
+                  <line x1="2.5" y1="8" x2="10.5" y2="8" />
+                  <line x1="2.5" y1="11.5" x2="7.5" y2="11.5" />
+                  <circle cx="12" cy="11.5" r="1.5" />
+                </svg>
+                <span class="settings-menu-title">Темы и приоритет</span>
+              </span>
+              <span class="settings-menu-right">
+                <span class="settings-menu-val" id="menu-val-topics"></span>
+                <svg class="ico settings-menu-chevron" viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="m6 3.5 4.5 4.5L6 12.5" />
+                </svg>
+              </span>
+            </button>
+
+            <button type="button" class="settings-menu-row" data-settings-open="sources">
+              <span class="settings-menu-left">
+                <svg class="ico settings-menu-ico" viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="M3 13a1 1 0 1 0 0 .01" />
+                  <path d="M3 8.5A4.5 4.5 0 0 1 7.5 13" />
+                  <path d="M3 4A9 9 0 0 1 12 13" />
+                </svg>
+                <span class="settings-menu-title">Источники и каналы</span>
+              </span>
+              <span class="settings-menu-right">
+                <span class="settings-menu-val" id="menu-val-sources"></span>
+                <svg class="ico settings-menu-chevron" viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="m6 3.5 4.5 4.5L6 12.5" />
+                </svg>
+              </span>
+            </button>
+
+            <button type="button" class="settings-menu-row" data-settings-open="history">
+              <span class="settings-menu-left">
+                <svg class="ico settings-menu-ico" viewBox="0 0 16 16" aria-hidden="true">
+                  <circle cx="8" cy="8" r="5.5" />
+                  <path d="M8 5v3.2l2.2 1.3" />
+                </svg>
+                <span class="settings-menu-title">История просмотра</span>
+              </span>
+              <span class="settings-menu-right">
+                <span class="settings-menu-val" id="menu-val-history"></span>
+                <svg class="ico settings-menu-chevron" viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="m6 3.5 4.5 4.5L6 12.5" />
+                </svg>
+              </span>
+            </button>
+          </div>
+
+          <div id="settings-group-app" hidden>
+            <div class="settings-section-title">Приложение</div>
+            <div class="settings-menu-list">
+              <button type="button" class="settings-menu-row" data-settings-open="updates">
+                <span class="settings-menu-left">
+                  <svg class="ico settings-menu-ico" viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9" />
+                    <path d="M13.5 2.5v3h-3" />
+                  </svg>
+                  <span class="settings-menu-title">Обновления приложения</span>
+                </span>
+                <span class="settings-menu-right">
+                  <span class="settings-menu-val" id="menu-val-updates"></span>
+                  <svg class="ico settings-menu-chevron" viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="m6 3.5 4.5 4.5L6 12.5" />
+                  </svg>
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-pane" id="tab-pane-topics" data-tab-pane="topics" hidden>
           <div class="panel-block">
             <div class="section-label">Темы и приоритет</div>
             <p class="panel-hint">Отметьте интересующие темы и задайте порядок. В режиме «Приоритет» верхние темы показываются выше.</p>
@@ -193,7 +263,7 @@
           </div>
         </div>
 
-        <div class="settings-pane" id="tab-pane-sources" data-tab-pane="sources" role="tabpanel" hidden>
+        <div class="settings-pane" id="tab-pane-sources" data-tab-pane="sources" hidden>
           <form class="panel-block add-source-form" id="add-source-form">
             <div class="section-label">Добавить свой канал или сайт</div>
             <input
@@ -220,7 +290,7 @@
           </div>
         </div>
 
-        <div class="settings-pane" id="tab-pane-history" data-tab-pane="history" role="tabpanel" hidden>
+        <div class="settings-pane" id="tab-pane-history" data-tab-pane="history" hidden>
           <div class="panel-block">
             <div class="history-head">
               <div class="section-label">История просмотра</div>
@@ -237,7 +307,7 @@
           </div>
         </div>
 
-        <div class="settings-pane" id="tab-pane-updates" data-tab-pane="updates" role="tabpanel" hidden>
+        <div class="settings-pane" id="tab-pane-updates" data-tab-pane="updates" hidden>
           <div class="panel-block" id="ota-panel">
             <div class="section-label">Обновления приложения</div>
             <div class="ota-meta" id="ota-version-text"></div>

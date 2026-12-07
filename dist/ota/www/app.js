@@ -21,7 +21,7 @@ const state = {
   historyQuery: '',
   loading: false,
   sourcesDirty: false,
-  settingsTab: 'topics',
+  settingsSubscreen: null,
   otaAutoUpdate: localStorage.getItem(STORAGE_OTA_AUTO) !== '0',
   pendingAutoOtaReload: false,
   savedScrollY: 0,
@@ -77,8 +77,14 @@ const els = {
   readerFooter: document.getElementById('reader-footer'),
   sourcesSheet: document.getElementById('sources-sheet'),
   sourcesScroll: document.getElementById('sources-scroll'),
-  settingsTabs: document.getElementById('settings-tabs'),
-  tabBtnUpdates: document.getElementById('tab-btn-updates'),
+  sourcesTitle: document.getElementById('sources-title'),
+  btnSourcesBackLabel: document.getElementById('btn-sources-back-label'),
+  settingsMenuPane: document.getElementById('settings-menu-pane'),
+  settingsGroupApp: document.getElementById('settings-group-app'),
+  menuValTopics: document.getElementById('menu-val-topics'),
+  menuValSources: document.getElementById('menu-val-sources'),
+  menuValHistory: document.getElementById('menu-val-history'),
+  menuValUpdates: document.getElementById('menu-val-updates'),
   btnSourcesClose: document.getElementById('btn-sources-close'),
   addSourceForm: document.getElementById('add-source-form'),
   sourceInput: document.getElementById('source-input'),
@@ -1369,6 +1375,14 @@ function closeSheets({ fromPopState = false, immediate = false } = {}) {
   const sourcesWasOpen = !els.sourcesSheet.hidden;
   if (!readerWasOpen && !sourcesWasOpen) return;
 
+  if (!readerWasOpen && sourcesWasOpen && state.settingsSubscreen) {
+    if (!fromPopState && history.state && history.state.sub) {
+      history.back();
+    }
+    showSettingsScreen(null, { animate: !immediate, direction: -1 });
+    return;
+  }
+
   if (!fromPopState && history.state && history.state.sheet) {
     history.back();
   }
@@ -1402,6 +1416,7 @@ function closeSheets({ fromPopState = false, immediate = false } = {}) {
     state.currentArticle = null;
     state.openedFromSources = false;
     state.originCard = null;
+    state.settingsSubscreen = null;
     document.body.style.overflow = '';
     window.scrollTo(0, state.savedScrollY || 0);
 
@@ -2093,11 +2108,17 @@ function attachSwipeBack(sheetEl) {
     tracking = false;
     if (dx > 84) {
       haptic(8);
-      const fromX = `${Math.min(dx, 240)}px`;
-      sheetEl.style.transform = '';
-      animateSheetHorizontal(sheetEl, fromX, '100%', 170, () => {
-        closeSheets({ immediate: true });
-      });
+      if (sheetEl === els.sourcesSheet && state.settingsSubscreen) {
+        sheetEl.style.transform = '';
+        if (history.state && history.state.sub) history.back();
+        showSettingsScreen(null, { animate: true, direction: -1 });
+      } else {
+        const fromX = `${Math.min(dx, 240)}px`;
+        sheetEl.style.transform = '';
+        animateSheetHorizontal(sheetEl, fromX, '100%', 170, () => {
+          closeSheets({ immediate: true });
+        });
+      }
     } else if (dx > 0) {
       const fromX = `${Math.min(dx, 240)}px`;
       sheetEl.style.transform = '';
@@ -2111,34 +2132,46 @@ function attachSwipeBack(sheetEl) {
   sheetEl.addEventListener('touchcancel', finish, { passive: true });
 }
 
-const SETTINGS_TAB_ORDER = ['topics', 'sources', 'history', 'updates'];
+const SETTINGS_SUBSCREENS = {
+  topics: 'Темы и приоритет',
+  sources: 'Источники и каналы',
+  history: 'История просмотра',
+  updates: 'Обновления',
+};
 
-function getVisibleSettingsTabs() {
-  return SETTINGS_TAB_ORDER.filter((tabId) => {
-    const btn = els.settingsTabs?.querySelector(`[data-tab="${tabId}"]`);
-    return Boolean(btn && !btn.hidden);
-  });
+function updateSettingsMenuCounts() {
+  if (els.menuValTopics) {
+    const selected = state.preferences?.selectedTopics?.length || 0;
+    const total = state.topics?.length || 0;
+    els.menuValTopics.textContent = total ? `${selected} из ${total}` : `${selected}`;
+  }
+  if (els.menuValSources) {
+    const enabledCount = state.sources.filter((s) => s.enabled !== false).length;
+    els.menuValSources.textContent = `${enabledCount} вкл`;
+  }
+  if (els.menuValHistory) {
+    els.menuValHistory.textContent = state.history.length ? String(state.history.length) : 'Пусто';
+  }
 }
 
-function switchSettingsTab(tabId, { animate = true } = {}) {
-  const visibleTabs = getVisibleSettingsTabs();
-  const nextTab = visibleTabs.includes(tabId) ? tabId : (visibleTabs[0] || 'topics');
-  const prevIdx = visibleTabs.indexOf(state.settingsTab);
-  const nextIdx = visibleTabs.indexOf(nextTab);
-  const dir = nextIdx >= prevIdx ? 1 : -1;
-  state.settingsTab = nextTab;
+function showSettingsScreen(subId = null, { animate = true, direction = 1 } = {}) {
+  const isSub = Boolean(subId && SETTINGS_SUBSCREENS[subId]);
+  state.settingsSubscreen = isSub ? subId : null;
 
-  if (els.settingsTabs) {
-    for (const btn of els.settingsTabs.querySelectorAll('.settings-tab')) {
-      const active = btn.dataset.tab === nextTab;
-      btn.classList.toggle('is-active', active);
-      btn.setAttribute('aria-selected', active ? 'true' : 'false');
-    }
+  if (els.sourcesTitle) {
+    els.sourcesTitle.textContent = isSub ? SETTINGS_SUBSCREENS[subId] : 'Настройки';
+  }
+  if (els.btnSourcesBackLabel) {
+    els.btnSourcesBackLabel.textContent = isSub ? 'Настройки' : 'Лента';
+  }
+  if (!isSub) {
+    updateSettingsMenuCounts();
   }
 
   let activePane = null;
   for (const pane of document.querySelectorAll('.settings-pane')) {
-    const active = pane.dataset.tabPane === nextTab;
+    const targetName = isSub ? subId : 'menu';
+    const active = pane.dataset.tabPane === targetName;
     pane.hidden = !active;
     if (active) activePane = pane;
   }
@@ -2146,56 +2179,33 @@ function switchSettingsTab(tabId, { animate = true } = {}) {
   if (els.sourcesScroll) els.sourcesScroll.scrollTop = 0;
 
   if (animate && activePane && typeof activePane.animate === 'function' && !prefersReducedMotion()) {
+    const offset = direction >= 0 ? '28px' : '-20px';
     activePane.animate(
       [
-        { opacity: 0.35, transform: `translate3d(${dir * 22}px, 0, 0)` },
+        { opacity: 0.4, transform: `translate3d(${offset}, 0, 0)` },
         { opacity: 1, transform: 'translate3d(0, 0, 0)' },
       ],
-      { duration: 200, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+      { duration: 210, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
     );
   }
 }
 
 function bindSettingsTabs() {
-  if (!els.settingsTabs) return;
-  els.settingsTabs.addEventListener('click', (e) => {
-    const btn = e.target.closest('.settings-tab');
-    if (!btn || btn.hidden) return;
+  if (!els.settingsMenuPane) return;
+  els.settingsMenuPane.addEventListener('click', (e) => {
+    const row = e.target.closest('[data-settings-open]');
+    if (!row) return;
+    const subId = row.dataset.settingsOpen;
+    if (!SETTINGS_SUBSCREENS[subId]) return;
     haptic(6);
-    switchSettingsTab(btn.dataset.tab);
+    if (subId === 'topics') renderPriorityList();
+    if (subId === 'sources') renderSourcesList();
+    if (subId === 'history') renderHistoryList();
+    showSettingsScreen(subId, { animate: true, direction: 1 });
+    if (history.state?.sub !== subId) {
+      history.pushState({ sheet: 'sources', sub: subId }, '');
+    }
   });
-
-  if (els.sourcesScroll) {
-    let startX = 0;
-    let startY = 0;
-    let tracking = false;
-    els.sourcesScroll.addEventListener('touchstart', (e) => {
-      if (e.touches.length !== 1) return;
-      const x = e.touches[0].clientX;
-      if (x <= 44) {
-        tracking = false;
-        return;
-      }
-      startX = x;
-      startY = e.touches[0].clientY;
-      tracking = true;
-    }, { passive: true });
-    els.sourcesScroll.addEventListener('touchend', (e) => {
-      if (!tracking || e.changedTouches.length !== 1) return;
-      tracking = false;
-      const dx = e.changedTouches[0].clientX - startX;
-      const dy = e.changedTouches[0].clientY - startY;
-      if (Math.abs(dx) < 56 || Math.abs(dx) < Math.abs(dy) * 1.35) return;
-      const order = getVisibleSettingsTabs();
-      const idx = order.indexOf(state.settingsTab);
-      if (idx === -1) return;
-      const targetIdx = dx < 0 ? idx + 1 : idx - 1;
-      if (targetIdx >= 0 && targetIdx < order.length) {
-        haptic(6);
-        switchSettingsTab(order[targetIdx]);
-      }
-    }, { passive: true });
-  }
 }
 
 function openSourcesSheet() {
@@ -2204,7 +2214,7 @@ function openSourcesSheet() {
   renderPriorityList();
   renderSourcesList();
   renderHistoryList();
-  switchSettingsTab(state.settingsTab || 'topics', { animate: false });
+  showSettingsScreen(null, { animate: false });
   els.sourcesSheet.style.transform = '';
   els.sourcesSheet.hidden = false;
   if (els.sourcesScroll) els.sourcesScroll.scrollTop = 0;
@@ -2227,7 +2237,12 @@ function updateOtaAutoSwitchUi() {
 
 function applyOtaStatusUi(status) {
   if (!els.otaPanel || !status || !status.supported) return;
-  if (els.tabBtnUpdates) els.tabBtnUpdates.hidden = false;
+  if (els.settingsGroupApp) els.settingsGroupApp.hidden = false;
+  if (els.menuValUpdates) {
+    els.menuValUpdates.textContent = status.apkAvailable
+      ? `Обновление ${status.latestApkVersionName || ''}`.trim()
+      : `v${status.apkVersionName}`;
+  }
   updateOtaAutoSwitchUi();
   if (els.otaVersionText) {
     els.otaVersionText.textContent = `APK ${status.apkVersionName} (сборка ${status.apkVersionCode}) · интерфейс v${status.webVersion}`;
@@ -2508,23 +2523,14 @@ function startApp() {
     const syncTopbarScroll = (y) => {
       if (!topbarEl) return;
       const searchOpen = Boolean(els.searchBar && !els.searchBar.hidden);
-      const isMobile = window.matchMedia('(max-width: 767px)').matches;
+      topbarEl.classList.remove('is-hidden-scroll');
       if (searchOpen || y <= 14) {
-        topbarEl.classList.remove('is-scrolled', 'is-hidden-scroll');
+        topbarEl.classList.remove('is-scrolled');
         upAnchorY = y;
         downAnchorY = y;
         return;
       }
       topbarEl.classList.add('is-scrolled');
-      if (!isMobile) {
-        topbarEl.classList.remove('is-hidden-scroll');
-        return;
-      }
-      if (y > 220 && y - upAnchorY >= 64) {
-        topbarEl.classList.add('is-hidden-scroll');
-      } else if (downAnchorY - y >= 6) {
-        topbarEl.classList.remove('is-hidden-scroll');
-      }
     };
     syncTopbarScroll(lastScrollY);
 
@@ -2539,7 +2545,7 @@ function startApp() {
       if (sortControl && window.matchMedia('(max-width: 767px)').matches) {
         if (y <= 20) {
           sortControl.classList.remove('is-hidden-scroll');
-        } else if (y > 220 && y - upAnchorY >= 64) {
+        } else if (y > 180 && y - upAnchorY >= 40) {
           sortControl.classList.add('is-hidden-scroll');
         } else if (downAnchorY - y >= 6) {
           sortControl.classList.remove('is-hidden-scroll');
