@@ -1,4 +1,4 @@
-package ru.lenta.reader;
+package ru.lenta.app;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;

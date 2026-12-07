@@ -1,4 +1,4 @@
-package ru.lenta.reader;
+package ru.lenta.app;
 
 import android.content.Context;
 import android.content.pm.PackageInfo;

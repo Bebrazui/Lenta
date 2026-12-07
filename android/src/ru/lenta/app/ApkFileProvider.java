@@ -1,4 +1,4 @@
-package ru.lenta.reader;
+package ru.lenta.app;
 
 import android.content.ContentProvider;
 import android.content.ContentValues;
@@ -12,7 +12,7 @@ import java.io.File;
 import java.io.FileNotFoundException;
 
 public class ApkFileProvider extends ContentProvider {
-    public static final String AUTHORITY = "ru.lenta.reader.provider";
+    public static final String AUTHORITY = "ru.lenta.app.provider";
 
     @Override
     public boolean onCreate() {

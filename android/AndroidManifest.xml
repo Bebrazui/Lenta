@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="ru.lenta.reader"
+    package="ru.lenta.app"
     android:versionCode="2"
     android:versionName="1.1">
 
@@ -23,7 +23,7 @@
 
         <provider
             android:name=".ApkFileProvider"
-            android:authorities="ru.lenta.reader.provider"
+            android:authorities="ru.lenta.app.provider"
             android:exported="false"
             android:grantUriPermissions="true" />
 

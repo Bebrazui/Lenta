@@ -1,4 +1,4 @@
-package ru.lenta.reader;
+package ru.lenta.app;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
