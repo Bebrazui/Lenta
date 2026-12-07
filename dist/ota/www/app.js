@@ -65,7 +65,6 @@ const els = {
   searchBar: document.getElementById('search-bar'),
   searchInput: document.getElementById('search-input'),
   btnSearchClear: document.getElementById('btn-search-clear'),
-  filterStrip: document.getElementById('filter-strip'),
   errorsBanner: document.getElementById('errors-banner'),
   feedList: document.getElementById('feed-list'),
   readerSheet: document.getElementById('reader-sheet'),
@@ -488,38 +487,6 @@ function getFilteredItems() {
   return list;
 }
 
-function renderFilterStrip() {
-  els.filterStrip.replaceChildren();
-
-  const chips = [
-    { id: 'all', label: 'Все' },
-    { id: 'photos', label: 'С фото' },
-    { id: 'saved', label: `Закладки (${state.bookmarks.length})` },
-  ];
-
-  for (const src of state.sources) {
-    if (src.enabled === false) continue;
-    chips.push({
-      id: src.id,
-      label: src.name || src.handle || src.url,
-    });
-  }
-
-  for (const chip of chips) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = `filter-chip${state.activeFilter === chip.id ? ' is-active' : ''}`;
-    btn.textContent = chip.label;
-    btn.addEventListener('click', () => {
-      state.activeFilter = chip.id;
-      renderFilterStrip();
-      renderFeed();
-      window.scrollTo({ top: 0, behavior: 'instant' });
-    });
-    els.filterStrip.appendChild(btn);
-  }
-}
-
 function renderErrors() {
   if (!state.errors || state.errors.length === 0) {
     els.errorsBanner.hidden = true;
@@ -664,8 +631,6 @@ function createNewsCard(item, isLead) {
     const nowSaved = isBookmarked(item.id);
     bmBtn.classList.toggle('is-saved', nowSaved);
     bmBtn.replaceChildren(createSvgIcon(nowSaved ? 'bookmark-filled' : 'bookmark'));
-    renderFilterStrip();
-    if (state.activeFilter === 'saved') renderFeed();
   });
 
   footer.append(timeEl, bmBtn);
@@ -1613,7 +1578,6 @@ async function fetchFeed(forceRefresh = false) {
     persistFeedCache();
 
     renderErrors();
-    renderFilterStrip();
     renderFeed();
     renderSourcesList();
   } catch (err) {
@@ -1717,7 +1681,6 @@ function bindEvents() {
     if (!state.currentArticle) return;
     toggleBookmark(state.currentArticle);
     updateReaderBookmarkButton(state.currentArticle);
-    renderFilterStrip();
     renderFeed();
   });
 
@@ -1901,7 +1864,6 @@ function renderPriorityList() {
       state.sourcesDirty = true;
       renderPriorityList();
       renderSidebar();
-      renderFilterStrip();
       renderFeed();
     });
     left.appendChild(toggle);
@@ -1921,7 +1883,7 @@ function renderPriorityList() {
         state.preferences.topicOrder = order;
         state.preferences.selectedTopics = order.filter((topicId) => state.preferences.selectedTopics.includes(topicId));
       state.preferences.configured = true;
-        savePreferences(); renderPriorityList(); renderSidebar(); renderFilterStrip(); renderFeed();
+        savePreferences(); renderPriorityList(); renderSidebar(); renderFeed();
       });
       controls.appendChild(button);
     }
@@ -1940,8 +1902,9 @@ function renderSidebar() {
     button.className = 'sidebar-row' + (state.activeFilter === 'topic:' + id ? ' is-active' : '');
     button.textContent = topic.label;
     button.addEventListener('click', () => {
-      state.activeFilter = 'topic:' + id;
-      renderSidebar(); renderFilterStrip(); renderFeed();
+      const nextFilter = 'topic:' + id;
+      state.activeFilter = state.activeFilter === nextFilter ? 'all' : nextFilter;
+      renderSidebar(); renderFeed();
     });
     els.sidebarTopics.appendChild(button);
   }
@@ -1955,8 +1918,8 @@ function renderSidebar() {
     label.textContent = source.name || source.handle || source.url;
     button.appendChild(label);
     button.addEventListener('click', () => {
-      state.activeFilter = source.id;
-      renderSidebar(); renderFilterStrip(); renderFeed();
+      state.activeFilter = state.activeFilter === source.id ? 'all' : source.id;
+      renderSidebar(); renderFeed();
     });
     els.sidebarSources.appendChild(button);
   }
@@ -1989,31 +1952,6 @@ function getFilteredItems() {
     list.sort((a, b) => (rank.get(a.topic) ?? 999) - (rank.get(b.topic) ?? 999) || (b.publishedAt || 0) - (a.publishedAt || 0));
   } else list.sort((a, b) => (b.publishedAt || 0) - (a.publishedAt || 0));
   return list;
-}
-function renderFilterStrip() {
-  if (!els.filterStrip) return;
-  els.filterStrip.replaceChildren();
-  const chips = [
-    { id: 'all', label: 'Все' },
-    { id: 'photos', label: 'С фото' },
-    { id: 'saved', label: 'Закладки (' + state.bookmarks.length + ')' },
-  ];
-  for (const id of state.preferences.topicOrder) {
-    if (state.preferences.selectedTopics.includes(id)) chips.push({ id: 'topic:' + id, label: topicLabel(id) });
-  }
-  for (const chip of chips) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'filter-chip' + (state.activeFilter === chip.id ? ' is-active' : '');
-    button.textContent = chip.label;
-    button.addEventListener('click', () => {
-      haptic(6);
-      state.activeFilter = chip.id;
-      renderSidebar(); renderFilterStrip(); renderFeed({ animate: true });
-      window.scrollTo({ top: 0, behavior: 'instant' });
-    });
-    els.filterStrip.appendChild(button);
-  }
 }
 function renderSourcesList() {
   if (!els.sourcesList) return;
@@ -2118,7 +2056,7 @@ async function fetchFeed(forceRefresh = false, { quiet = false } = {}) {
     state.errors = Array.isArray(data.errors) ? data.errors : [];
     updateFeedTimestamp(data.updatedAt);
     persistFeedCache();
-    renderErrors(); renderFilterStrip(); renderFeed(); renderSourcesList(); renderPriorityList(); renderSidebar();
+    renderErrors(); renderFeed(); renderSourcesList(); renderPriorityList(); renderSidebar();
     if (state.activeTab === 'profile') renderProfileView();
 
     if (data.partial && !quiet) {
@@ -2734,7 +2672,6 @@ function renderProfileInterests(stats) {
         state.sourcesDirty = true;
         renderPriorityList();
         renderSidebar();
-        renderFilterStrip();
         renderProfileView();
       });
       els.profileInterestsList.appendChild(btn);
@@ -2814,7 +2751,6 @@ function renderProfileFavorites() {
     delBtn.appendChild(createSvgIcon('trash'));
     delBtn.addEventListener('click', () => {
       toggleBookmark(bm);
-      renderFilterStrip();
       renderFeed();
     });
 
@@ -2946,7 +2882,6 @@ function startApp() {
 
       if (tab === 'profile') {
         if (els.searchBar) els.searchBar.hidden = true;
-        if (els.filterStrip) els.filterStrip.hidden = true;
         if (els.feedContainer) els.feedContainer.hidden = true;
         if (els.profileView) els.profileView.hidden = false;
         sortControl?.classList.remove('is-hidden-scroll');
@@ -2958,7 +2893,6 @@ function startApp() {
         state.lastFeedTab = tab;
         state.sortMode = tab;
         if (els.profileView) els.profileView.hidden = true;
-        if (els.filterStrip) els.filterStrip.hidden = false;
         if (els.feedContainer) els.feedContainer.hidden = false;
         if (wasProfile) {
           if (state.sourcesDirty) {

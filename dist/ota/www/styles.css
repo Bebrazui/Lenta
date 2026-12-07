@@ -512,45 +512,6 @@ img {
   outline: 1px solid var(--border-focus);
 }
 
-/* Полоса фильтров в потоке под шапкой */
-.filter-strip {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-3) var(--space-1);
-  overflow-x: auto;
-  scrollbar-width: none;
-  -webkit-overflow-scrolling: touch;
-}
-
-.filter-strip::-webkit-scrollbar {
-  display: none;
-}
-
-.filter-chip {
-  flex: 0 0 auto;
-  height: 30px;
-  padding: 0 var(--space-3);
-  border: none;
-  border-radius: var(--radius-sm);
-  background-color: var(--bg-app);
-  color: var(--text-muted);
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.filter-chip:hover {
-  background-color: var(--bg-hover);
-  color: var(--text-primary);
-}
-
-.filter-chip.is-active {
-  background-color: var(--text-primary);
-  color: var(--bg-page);
-}
-
 /* Контейнер ленты */
 .feed-container {
   padding: var(--space-3);
@@ -1653,7 +1614,6 @@ img {
 button,
 .news-card,
 .topbar,
-.filter-strip,
 .sidebar {
   user-select: none;
   -webkit-user-select: none;
@@ -1662,10 +1622,6 @@ button,
 .reader-body {
   user-select: text;
   -webkit-user-select: text;
-}
-
-.filter-strip {
-  overscroll-behavior-x: contain;
 }
 
 .news-card {
@@ -1680,7 +1636,6 @@ button,
 
 .pill-btn:active,
 .icon-btn:active,
-.filter-chip:active,
 .seg-btn:active,
 .mini-btn:active,
 .sheet-back-btn:active,
@@ -1886,7 +1841,7 @@ button,
 button, a.icon-btn { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 button > .ico { pointer-events: none; }
 .icon-btn { width: 44px; height: 44px; flex: 0 0 44px; }
-.pill-btn { min-height: 40px; } .seg-btn { min-height: 36px; } .filter-chip { min-height: 40px; }
+.pill-btn { min-height: 40px; } .seg-btn { min-height: 36px; }
 .bookmark-btn { width: 36px; height: 36px; flex: 0 0 36px; position: relative; z-index: 2; }
 .news-card { min-width: 0; }
 .feed-container, .main-pane, .workbench { min-width: 0; max-width: 100%; }
@@ -1951,7 +1906,7 @@ html, body { width: 100%; max-width: 100%; overflow-x: clip; }
  .topbar-row { gap: 8px; padding: 6px 10px; } .brand-cluster { gap: 8px; min-width: 0; padding: 0 12px; } .wordmark { font-size: 17px; gap: 6px; } .wordmark-icon { width: 16px; height: 16px; }
  .topbar-actions { gap: 2px; flex: 0 0 auto; } #btn-sources { width: 38px; min-width: 38px; height: 38px; min-height: 38px; padding: 0; justify-content: center; } #btn-sources span { display: none; }
  .topbar-actions .icon-btn { width: 38px; height: 38px; flex-basis: 38px; } .feed-container { padding: 10px; } .feed-grid { gap: 10px; } .news-card { padding: 8px; }
- .card-title { font-size: 16px; overflow-wrap: anywhere; } .news-card.is-lead .card-title { font-size: 18px; } .card-summary { font-size: 13px; } .filter-strip { padding-left: 10px; padding-right: 10px; gap: 6px; }
+ .card-title { font-size: 16px; overflow-wrap: anywhere; } .news-card.is-lead .card-title { font-size: 18px; } .card-summary { font-size: 13px; }
 }
 @media (max-width: 370px) { .topbar-row { flex-wrap: nowrap; } }
 /* Animated skeleton shimmer. */
