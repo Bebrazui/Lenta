@@ -39,6 +39,8 @@ const state = {
   entryReserveIds: new Set((Array.isArray(consumedReserve) ? consumedReserve : []).map((i) => i && i.id).filter(Boolean)),
   sessionReservedIds: new Set(),
   reserveSavedThisSession: false,
+  pinnedItemMeta: new Map(),
+  nextBatchSeq: 1,
   profile: loadJsonStorage(STORAGE_PROFILE, { name: 'Читатель' }),
   bookmarks: loadJsonStorage(STORAGE_BOOKMARKS, []),
   readIds: new Set(loadJsonStorage(STORAGE_READ, [])),
@@ -58,12 +60,20 @@ function syncSourceAvatars(items) {
 }
 
 if (state.entryReserveItems.length > 0) {
-  state.items = [...state.entryReserveItems];
+  state.items = state.entryReserveItems.map((item, idx) => {
+    const pinned = { ...item, _batchSeq: 0, _pinIdx: idx };
+    if (pinned.id) state.pinnedItemMeta.set(pinned.id, { batchSeq: 0, pinIdx: idx });
+    return pinned;
+  });
   syncSourceAvatars(state.items);
 } else {
   const cachedFeed = loadJsonStorage(STORAGE_FEED_CACHE, null);
   if (cachedFeed && Array.isArray(cachedFeed.items)) {
-    state.items = cachedFeed.items;
+    state.items = cachedFeed.items.map((item, idx) => {
+      const pinned = { ...item, _batchSeq: 0, _pinIdx: idx };
+      if (pinned.id) state.pinnedItemMeta.set(pinned.id, { batchSeq: 0, pinIdx: idx });
+      return pinned;
+    });
     state.updatedAt = Number(cachedFeed.updatedAt) || 0;
     syncSourceAvatars(state.items);
   }
@@ -329,6 +339,31 @@ function createSvgIcon(name) {
     const slash = document.createElementNS('http://www.w3.org/2000/svg', 'path');
     slash.setAttribute('d', 'M3 13 13 3');
     svg.append(eye, slash);
+  } else if (name === 'more') {
+    for (const cy of ['3.5', '8', '12.5']) {
+      const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+      c.setAttribute('cx', '8');
+      c.setAttribute('cy', cy);
+      c.setAttribute('r', '1.15');
+      c.setAttribute('fill', 'currentColor');
+      c.setAttribute('stroke', 'none');
+      svg.appendChild(c);
+    }
+  } else if (name === 'share') {
+    for (const [cx, cy] of [['12', '3.5'], ['4', '8'], ['12', '12.5']]) {
+      const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+      c.setAttribute('cx', cx);
+      c.setAttribute('cy', cy);
+      c.setAttribute('r', '1.6');
+      svg.appendChild(c);
+    }
+    const p1 = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    p1.setAttribute('d', 'm5.5 7.2 5-2.8M5.5 8.8l5 2.8');
+    svg.appendChild(p1);
+  } else if (name === 'download') {
+    const p1 = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    p1.setAttribute('d', 'M8 2.5v8M5 7.8 8 10.8l3-3M3 13h10');
+    svg.appendChild(p1);
   }
 
   return svg;
@@ -651,6 +686,126 @@ function attachSmartImage(img, rawUrl, containerEl, { onAllFail } = {}) {
   }
 }
 
+let toastTimer = null;
+
+function showToast(message) {
+  if (!message) return;
+  let toast = document.getElementById('lenta-toast');
+  if (!toast) {
+    toast = document.createElement('div');
+    toast.id = 'lenta-toast';
+    toast.className = 'feed-toast';
+    document.body.appendChild(toast);
+  }
+  toast.textContent = message;
+  toast.hidden = false;
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => {
+    toast.hidden = true;
+  }, 2200);
+}
+
+function closeAllCardMenus() {
+  for (const menu of document.querySelectorAll('.card-menu:not([hidden])')) {
+    menu.hidden = true;
+    menu.closest('.news-card')?.classList.remove('has-menu-open');
+    const btn = menu.parentElement?.querySelector('.card-more-btn');
+    if (btn) btn.setAttribute('aria-expanded', 'false');
+  }
+}
+
+async function shareArticle(item) {
+  const url = item.link || '';
+  const title = item.title || 'Новость';
+  if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+    try {
+      await navigator.share({ title, url });
+      return;
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+    }
+  }
+  const shareText = url || title;
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(shareText);
+      showToast('Ссылка скопирована');
+      return;
+    }
+  } catch { /* fallback below */ }
+  const ta = document.createElement('textarea');
+  ta.value = shareText;
+  ta.setAttribute('readonly', '');
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  try { document.execCommand('copy'); } catch { /* ignore */ }
+  ta.remove();
+  showToast('Ссылка скопирована');
+}
+
+async function downloadArticleOffline(item, cardEl) {
+  if (!item) return;
+  showToast('Сохраняем статью…');
+  if (item.sourceKind === 'rss' && item.link && !item._fullLoaded) {
+    try {
+      const res = await fetch(`/api/article?url=${encodeURIComponent(item.link)}`);
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data.paragraphs) && data.paragraphs.length > 0) {
+          item.paragraphs = data.paragraphs;
+          item._fullLoaded = true;
+        }
+        if (Array.isArray(data.images) && data.images.length > 0) {
+          item.images = Array.from(new Set([...(item.images || []), ...data.images]));
+        }
+        if (data.authorAvatar && !item.authorAvatar) item.authorAvatar = data.authorAvatar;
+      }
+    } catch { /* save what we have */ }
+  }
+
+  const urlsToWarm = [item.image, ...(item.images || [])].filter(Boolean).slice(0, 8);
+  for (const imgUrl of urlsToWarm) {
+    const pre = new Image();
+    pre.src = proxyImageUrl(imgUrl);
+  }
+
+  if (!isBookmarked(item.id)) {
+    toggleBookmark(item);
+    const bmBtn = cardEl?.querySelector('.bookmark-btn');
+    if (bmBtn) {
+      bmBtn.classList.add('is-saved');
+      bmBtn.setAttribute('aria-label', 'Убрать из закладок');
+      bmBtn.replaceChildren(createSvgIcon('bookmark-filled'));
+    }
+  }
+  syncFullArticleToBookmark(item);
+
+  if (!window.LentaNative) {
+    const mdLines = [`# ${item.title || 'Статья'}`, ''];
+    if (item.sourceName) mdLines.push(`Источник: ${item.sourceName}`);
+    if (item.link) mdLines.push(`Ссылка: ${item.link}`);
+    mdLines.push('');
+    const bodyBlocks = Array.isArray(item.paragraphs) && item.paragraphs.length ? item.paragraphs : [item.summary || ''];
+    for (const p of bodyBlocks) {
+      if (p) mdLines.push(p, '');
+    }
+    const blob = new Blob([mdLines.join('\n')], { type: 'text/markdown;charset=utf-8' });
+    const dlUrl = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = dlUrl;
+    const slug = (item.title || 'article').toLowerCase().replace(/[^a-zа-яё0-9]+/gi, '-').replace(/^-|-$/g, '').slice(0, 48) || 'article';
+    a.download = `${slug}.md`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(dlUrl), 1500);
+  }
+
+  showToast('Статья сохранена офлайн');
+}
+
 function createNewsCard(item, isLead) {
   const card = document.createElement('article');
   card.className = 'news-card';
@@ -717,6 +872,9 @@ function createNewsCard(item, isLead) {
   timeEl.className = 'card-time';
   timeEl.textContent = formatRelativeTime(item.publishedAt);
 
+  const actions = document.createElement('div');
+  actions.className = 'card-footer-actions';
+
   const saved = isBookmarked(item.id);
   const bmBtn = document.createElement('button');
   bmBtn.type = 'button';
@@ -731,12 +889,62 @@ function createNewsCard(item, isLead) {
     bmBtn.replaceChildren(createSvgIcon(nowSaved ? 'bookmark-filled' : 'bookmark'));
   });
 
-  footer.append(timeEl, bmBtn);
+  const moreWrap = document.createElement('div');
+  moreWrap.className = 'card-more-wrap';
+
+  const moreBtn = document.createElement('button');
+  moreBtn.type = 'button';
+  moreBtn.className = 'card-more-btn';
+  moreBtn.setAttribute('aria-label', 'Действия со статьёй');
+  moreBtn.setAttribute('aria-haspopup', 'menu');
+  moreBtn.setAttribute('aria-expanded', 'false');
+  moreBtn.appendChild(createSvgIcon('more'));
+
+  const menu = document.createElement('div');
+  menu.className = 'card-menu';
+  menu.setAttribute('role', 'menu');
+  menu.hidden = true;
+
+  const menuDefs = [
+    { id: 'hide', label: 'Не интересно', icon: 'eye-off', handler: () => { markAsRead(item); retireReadCard(card); } },
+    { id: 'share', label: 'Поделиться', icon: 'share', handler: () => shareArticle(item) },
+    { id: 'download', label: 'Скачать', icon: 'download', handler: () => downloadArticleOffline(item, card) },
+  ];
+  for (const def of menuDefs) {
+    const mi = document.createElement('button');
+    mi.type = 'button';
+    mi.className = 'card-menu-item';
+    mi.setAttribute('role', 'menuitem');
+    mi.append(createSvgIcon(def.icon), document.createTextNode(def.label));
+    mi.addEventListener('click', (e) => {
+      e.stopPropagation();
+      closeAllCardMenus();
+      haptic(6);
+      def.handler();
+    });
+    menu.appendChild(mi);
+  }
+
+  moreBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const wasHidden = menu.hidden;
+    closeAllCardMenus();
+    if (wasHidden) {
+      menu.hidden = false;
+      moreBtn.setAttribute('aria-expanded', 'true');
+      card.classList.add('has-menu-open');
+      haptic(5);
+    }
+  });
+
+  moreWrap.append(moreBtn, menu);
+  actions.append(bmBtn, moreWrap);
+  footer.append(timeEl, actions);
   body.appendChild(footer);
   card.appendChild(body);
 
   card.addEventListener('pointerdown', (e) => {
-    if (e.target.closest('.bookmark-btn')) return;
+    if (e.target.closest('.bookmark-btn, .card-more-wrap')) return;
     card.classList.add('is-pressing');
   });
   const releasePress = () => card.classList.remove('is-pressing');
@@ -1566,7 +1774,7 @@ function closeSheets({ fromPopState = false, immediate = false } = {}) {
   const sourcesWasOpen = !els.sourcesSheet.hidden;
   if (!readerWasOpen && !sourcesWasOpen) return;
 
-  if (!readerWasOpen && sourcesWasOpen && state.settingsSubscreen) {
+  if (!readerWasOpen && sourcesWasOpen && state.settingsSubscreen && window.innerWidth < 900) {
     if (!fromPopState && history.state && history.state.sub) {
       state.ignoreNextPopstate = true;
       history.back();
@@ -1805,6 +2013,7 @@ async function toggleSource(id, enabled) {
     saveJsonStorage(STORAGE_SOURCES_CACHE, state.sources);
     renderSourcesList();
     renderSidebar();
+    if (els.sourcesSheet.hidden) renderFeed();
   }
 
   try {
@@ -1819,7 +2028,7 @@ async function toggleSource(id, enabled) {
     saveJsonStorage(STORAGE_SOURCES_CACHE, state.sources);
     if (els.sourcesSheet.hidden) {
       state.sourcesDirty = false;
-      fetchFeed(true);
+      if (enabled) fetchFeed(true);
     }
   } catch {
     // Оставляем локальное состояние при сбое сети
@@ -1844,6 +2053,21 @@ function bindEvents() {
   els.btnSources?.addEventListener('click', openSourcesSheet);
   els.btnSourcesClose?.addEventListener('click', () => closeSheets());
   els.btnReaderClose?.addEventListener('click', () => closeSheets());
+
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('.card-more-wrap')) closeAllCardMenus();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    const hadMenu = Boolean(document.querySelector('.card-menu:not([hidden])'));
+    if (hadMenu) {
+      closeAllCardMenus();
+      return;
+    }
+    if (!els.readerSheet.hidden || !els.sourcesSheet.hidden) {
+      closeSheets();
+    }
+  });
 
   els.btnFontDec?.addEventListener('click', () => applyReaderFontSize(state.fontSize - 1));
   els.btnFontInc?.addEventListener('click', () => applyReaderFontSize(state.fontSize + 1));
@@ -2137,7 +2361,8 @@ function renderTopicSelect() {
 function getFilteredItems() {
   let list = state.activeFilter === 'saved' ? [...state.bookmarks] : [...state.items];
   if (state.activeFilter !== 'saved') {
-    list = list.filter((item) => !isItemRead(item));
+    const disabledIds = new Set(state.sources.filter((s) => s.enabled === false).map((s) => s.id));
+    list = list.filter((item) => !isItemRead(item) && (!item.sourceId || !disabledIds.has(item.sourceId)));
   }
   if (state.activeFilter === 'photos') list = list.filter((item) => Boolean(item.image));
   else if (state.activeFilter.startsWith('topic:')) list = list.filter((item) => item.topic === state.activeFilter.slice(6));
@@ -2150,8 +2375,19 @@ function getFilteredItems() {
   if (query) list = list.filter((item) => (String(item.title || '') + ' ' + String(item.summary || '') + ' ' + String(item.sourceName || '')).toLowerCase().includes(query));
   if (state.sortMode === 'priority' && state.activeFilter !== 'saved') {
     const rank = new Map(state.preferences.topicOrder.map((id, index) => [id, index]));
-    list.sort((a, b) => (rank.get(a.topic) ?? 999) - (rank.get(b.topic) ?? 999) || (b.publishedAt || 0) - (a.publishedAt || 0));
-  } else list.sort((a, b) => (b.publishedAt || 0) - (a.publishedAt || 0));
+    list.sort((a, b) =>
+      (a._batchSeq ?? 0) - (b._batchSeq ?? 0)
+      || (a._pinIdx ?? 999999) - (b._pinIdx ?? 999999)
+      || (rank.get(a.topic) ?? 999) - (rank.get(b.topic) ?? 999)
+      || (b.publishedAt || 0) - (a.publishedAt || 0)
+    );
+  } else {
+    list.sort((a, b) =>
+      (a._batchSeq ?? 0) - (b._batchSeq ?? 0)
+      || (a._pinIdx ?? 999999) - (b._pinIdx ?? 999999)
+      || (b.publishedAt || 0) - (a.publishedAt || 0)
+    );
+  }
   return list;
 }
 function renderSourcesList() {
@@ -2231,7 +2467,7 @@ function applyReserveAndMergeFeed(freshItems, isPartial = false) {
   if (!state.reserveSavedThisSession && fresh.length > 0) {
     const selected = new Set(state.preferences?.selectedTopics || []);
     const candidates = fresh.filter((item) => {
-      if (!item || !item.id || isItemRead(item) || state.entryReserveIds.has(item.id)) return false;
+      if (!item || !item.id || isItemRead(item) || state.entryReserveIds.has(item.id) || state.pinnedItemMeta.has(item.id)) return false;
       if (selected.size > 0 && item.topic && item.topic !== 'custom' && !selected.has(item.topic)) return false;
       return true;
     });
@@ -2254,17 +2490,32 @@ function applyReserveAndMergeFeed(freshItems, isPartial = false) {
 
   const seenKeys = new Set();
   const merged = [];
-  const pushUnique = (item) => {
+  const hasExisting = state.items.some((item) => item && !isItemRead(item));
+  const incomingBatchSeq = hasExisting ? state.nextBatchSeq : 0;
+  let addedNew = false;
+
+  const pushUnique = (item, forcedMeta = null) => {
     if (!item || !item.id || state.sessionReservedIds.has(item.id)) return;
     const canon = canonicalArticleKey(item) || item.id;
     if (seenKeys.has(canon) || seenKeys.has(item.id)) return;
     seenKeys.add(canon);
     seenKeys.add(item.id);
-    merged.push(item);
+    const meta = forcedMeta || state.pinnedItemMeta.get(item.id);
+    if (meta) {
+      merged.push({ ...item, _batchSeq: meta.batchSeq, _pinIdx: meta.pinIdx });
+    } else {
+      addedNew = true;
+      state.pinnedItemMeta.set(item.id, { batchSeq: incomingBatchSeq, pinIdx: undefined });
+      merged.push({ ...item, _batchSeq: incomingBatchSeq });
+    }
   };
 
-  for (const item of fresh) pushUnique(item);
+  for (const item of state.items) pushUnique(item);
   for (const item of state.entryReserveItems) pushUnique(item);
+  for (const item of fresh) pushUnique(item);
+  if (addedNew && incomingBatchSeq === state.nextBatchSeq) {
+    state.nextBatchSeq++;
+  }
   return merged;
 }
 
@@ -2444,20 +2695,31 @@ function updateSettingsMenuCounts() {
   }
 }
 
+function isDesktopSettings() {
+  return window.innerWidth >= 900;
+}
+
 function showSettingsScreen(subId = null, { animate = true, direction = 1 } = {}) {
+  const desktop = isDesktopSettings();
   const prevPaneName = state.settingsSubscreen || 'menu';
-  const isSub = Boolean(subId && SETTINGS_SUBSCREENS[subId]);
-  const nextPaneName = isSub ? subId : 'menu';
-  state.settingsSubscreen = isSub ? subId : null;
+  const resolvedSub = subId && SETTINGS_SUBSCREENS[subId] ? subId : (desktop ? 'topics' : null);
+  const isSub = Boolean(resolvedSub);
+  const nextPaneName = isSub ? resolvedSub : 'menu';
+  state.settingsSubscreen = isSub ? resolvedSub : null;
 
   if (els.sourcesTitle) {
-    els.sourcesTitle.textContent = isSub ? SETTINGS_SUBSCREENS[subId] : 'Настройки';
+    els.sourcesTitle.textContent = desktop ? 'Настройки' : (isSub ? SETTINGS_SUBSCREENS[resolvedSub] : 'Настройки');
   }
   if (els.btnSourcesBackLabel) {
-    els.btnSourcesBackLabel.textContent = isSub ? 'Настройки' : (state.activeTab === 'profile' ? 'Профиль' : 'Лента');
+    els.btnSourcesBackLabel.textContent = (!desktop && isSub)
+      ? 'Настройки'
+      : (state.activeTab === 'profile' ? 'Профиль' : 'Лента');
   }
-  if (!isSub) {
-    updateSettingsMenuCounts();
+  updateSettingsMenuCounts();
+  if (els.settingsMenuPane) {
+    for (const row of els.settingsMenuPane.querySelectorAll('.settings-menu-row')) {
+      row.classList.toggle('is-active', desktop && row.dataset.settingsOpen === nextPaneName);
+    }
   }
 
   let outgoingPane = null;
@@ -2466,6 +2728,10 @@ function showSettingsScreen(subId = null, { animate = true, direction = 1 } = {}
     pane.classList.remove('is-transitioning-out', 'is-transitioning-in');
     for (const anim of pane.getAnimations ? pane.getAnimations() : []) {
       try { anim.cancel(); } catch { /* ignore */ }
+    }
+    if (desktop && pane.dataset.tabPane === 'menu') {
+      pane.hidden = false;
+      continue;
     }
     if (pane.dataset.tabPane === nextPaneName) {
       incomingPane = pane;
@@ -2479,7 +2745,7 @@ function showSettingsScreen(subId = null, { animate = true, direction = 1 } = {}
   if (incomingPane) incomingPane.hidden = false;
   if (els.sourcesScroll) els.sourcesScroll.scrollTop = 0;
 
-  const canAnimate = animate && incomingPane && typeof incomingPane.animate === 'function' && !prefersReducedMotion();
+  const canAnimate = !desktop && animate && incomingPane && typeof incomingPane.animate === 'function' && !prefersReducedMotion();
   if (!canAnimate) {
     if (outgoingPane) outgoingPane.hidden = true;
     return;
@@ -2537,15 +2803,19 @@ function bindSettingsTabs() {
     if (subId === 'topics') renderPriorityList();
     if (subId === 'sources') renderSourcesList();
     if (subId === 'history') renderHistoryList();
-    showSettingsScreen(subId, { animate: true, direction: 1 });
-    if (history.state?.sub !== subId) {
+    const desktop = isDesktopSettings();
+    showSettingsScreen(subId, { animate: !desktop, direction: 1 });
+    if (!desktop && history.state?.sub !== subId) {
       history.pushState({ sheet: 'sources', sub: subId }, '');
     }
   });
 }
 
 function openSourcesSheet(initialSub = null) {
-  const sub = typeof initialSub === 'string' && SETTINGS_SUBSCREENS[initialSub] ? initialSub : null;
+  const desktop = isDesktopSettings();
+  const sub = typeof initialSub === 'string' && SETTINGS_SUBSCREENS[initialSub]
+    ? initialSub
+    : (desktop ? 'topics' : null);
   state.savedScrollY = window.scrollY;
   els.sourceFeedback.hidden = true;
   renderPriorityList();
@@ -2558,7 +2828,7 @@ function openSourcesSheet(initialSub = null) {
   document.body.style.overflow = 'hidden';
   animateSheetHorizontal(els.sourcesSheet, '100%', '0px', 270);
   if (history.state?.sheet !== 'sources') history.pushState({ sheet: 'sources' }, '');
-  if (sub && history.state?.sub !== sub) history.pushState({ sheet: 'sources', sub }, '');
+  if (!desktop && sub && history.state?.sub !== sub) history.pushState({ sheet: 'sources', sub }, '');
 }
 function showOtaFeedback(message, isError = false) {
   if (!els.otaFeedback) return;
@@ -3276,6 +3546,9 @@ function startApp() {
       if (state.activeTab !== 'profile' && state.items.length && getFeedColumnCount() !== lastFeedColumnCount) {
         renderFeed();
       }
+      if (!els.sourcesSheet.hidden) {
+        showSettingsScreen(state.settingsSubscreen || (isDesktopSettings() ? 'topics' : null), { animate: false });
+      }
     };
     syncSortControlHost();
     window.addEventListener('resize', syncSortControlHost, { passive: true });
@@ -3295,6 +3568,7 @@ function startApp() {
     syncTopbarScroll(lastScrollY);
 
     window.addEventListener('scroll', () => {
+      closeAllCardMenus();
       const y = Math.max(0, window.scrollY);
       if (y > lastScrollY) {
         downAnchorY = y;

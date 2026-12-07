@@ -127,72 +127,61 @@
       </main>
 
       <section class="profile-view" id="profile-view" hidden aria-label="Профиль читателя">
-        <div class="profile-hero panel-block">
-          <div class="profile-hero-top">
-            <div class="profile-avatar" id="profile-avatar" aria-hidden="true">Ч</div>
-            <div class="profile-identity">
-              <div class="profile-name-row" id="profile-name-row">
-                <h2 class="profile-name" id="profile-name">Читатель</h2>
-                <button type="button" class="icon-btn profile-edit-btn" id="btn-profile-edit-name" aria-label="Изменить имя" title="Изменить имя">
-                  <svg class="ico" viewBox="0 0 16 16" aria-hidden="true">
-                    <path d="M11.5 2.5 13.5 4.5 5.5 12.5 2.5 13.5 3.5 10.5Z" />
-                  </svg>
-                </button>
-              </div>
-              <form class="profile-name-form" id="profile-name-form" hidden>
-                <input type="text" id="profile-name-input" class="flat-input" maxlength="28" placeholder="Ваше имя" />
-                <button type="submit" class="pill-btn">Сохранить</button>
-              </form>
-              <div class="profile-subtitle" id="profile-subtitle">Все данные сохраняются локально</div>
-            </div>
-          </div>
-        </div>
-
-        <div class="profile-section">
-          <div class="settings-section-title">Статистика чтения</div>
-          <div class="profile-stats-grid" id="profile-stats-grid">
-            <div class="profile-stat-card">
-              <div class="profile-stat-label">Прочитано</div>
-              <div class="profile-stat-value" id="stat-read-total">0</div>
-              <div class="profile-stat-sub" id="stat-read-today">Сегодня: 0</div>
-            </div>
-            <div class="profile-stat-card">
-              <div class="profile-stat-label">Избранное</div>
-              <div class="profile-stat-value" id="stat-bookmarks-total">0</div>
-              <div class="profile-stat-sub">Доступно без сети</div>
-            </div>
-            <div class="profile-stat-card">
-              <div class="profile-stat-label">Серия дней</div>
-              <div class="profile-stat-value" id="stat-streak-days">0</div>
-              <div class="profile-stat-sub" id="stat-active-days">Всего дней: 0</div>
-            </div>
-            <div class="profile-stat-card">
-              <div class="profile-stat-label">Время чтения</div>
-              <div class="profile-stat-value" id="stat-reading-time">0 мин</div>
-              <div class="profile-stat-sub" id="stat-top-topic-sub">По вашим материалам</div>
-            </div>
-          </div>
-        </div>
-
         <div class="profile-desktop-grid">
-          <div class="profile-col">
+          <div class="profile-col profile-col-side">
+            <div class="profile-hero panel-block">
+              <div class="profile-hero-top">
+                <div class="profile-avatar" id="profile-avatar" aria-hidden="true">Ч</div>
+                <div class="profile-identity">
+                  <div class="profile-name-row" id="profile-name-row">
+                    <h2 class="profile-name" id="profile-name">Читатель</h2>
+                    <button type="button" class="icon-btn profile-edit-btn" id="btn-profile-edit-name" aria-label="Изменить имя" title="Изменить имя">
+                      <svg class="ico" viewBox="0 0 16 16" aria-hidden="true">
+                        <path d="M11.5 2.5 13.5 4.5 5.5 12.5 2.5 13.5 3.5 10.5Z" />
+                      </svg>
+                    </button>
+                  </div>
+                  <form class="profile-name-form" id="profile-name-form" hidden>
+                    <input type="text" id="profile-name-input" class="flat-input" maxlength="28" placeholder="Ваше имя" />
+                    <button type="submit" class="pill-btn">Сохранить</button>
+                  </form>
+                  <div class="profile-subtitle" id="profile-subtitle">Все данные сохраняются локально</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="profile-section">
+              <div class="settings-section-title">Статистика чтения</div>
+              <div class="profile-stats-grid" id="profile-stats-grid">
+                <div class="profile-stat-card">
+                  <div class="profile-stat-label">Прочитано</div>
+                  <div class="profile-stat-value" id="stat-read-total">0</div>
+                  <div class="profile-stat-sub" id="stat-read-today">Сегодня: 0</div>
+                </div>
+                <div class="profile-stat-card">
+                  <div class="profile-stat-label">Избранное</div>
+                  <div class="profile-stat-value" id="stat-bookmarks-total">0</div>
+                  <div class="profile-stat-sub">Доступно без сети</div>
+                </div>
+                <div class="profile-stat-card">
+                  <div class="profile-stat-label">Серия дней</div>
+                  <div class="profile-stat-value" id="stat-streak-days">0</div>
+                  <div class="profile-stat-sub" id="stat-active-days">Всего дней: 0</div>
+                </div>
+                <div class="profile-stat-card">
+                  <div class="profile-stat-label">Время чтения</div>
+                  <div class="profile-stat-value" id="stat-reading-time">0 мин</div>
+                  <div class="profile-stat-sub" id="stat-top-topic-sub">По вашим материалам</div>
+                </div>
+              </div>
+            </div>
+
             <div class="panel-block profile-activity-block">
               <div class="profile-block-head">
                 <div class="section-label">Активность за 7 дней</div>
                 <span class="profile-block-meta" id="stat-week-total">0 статей</span>
               </div>
               <div class="profile-activity-bars" id="profile-activity-bars"></div>
-            </div>
-
-            <div class="profile-section">
-              <div class="profile-section-head">
-                <div class="settings-section-title">Увлечения</div>
-                <button type="button" class="mini-btn" id="btn-profile-topics-settings">Приоритет и источники</button>
-              </div>
-              <div class="panel-block">
-                <div class="profile-interests-chips" id="profile-interests-list"></div>
-                <div class="profile-top-sources" id="profile-top-sources"></div>
-              </div>
             </div>
 
             <div class="profile-section">
@@ -209,7 +198,18 @@
             </div>
           </div>
 
-          <div class="profile-col">
+          <div class="profile-col profile-col-main">
+            <div class="profile-section">
+              <div class="profile-section-head">
+                <div class="settings-section-title">Увлечения</div>
+                <button type="button" class="mini-btn" id="btn-profile-topics-settings">Приоритет и источники</button>
+              </div>
+              <div class="panel-block">
+                <div class="profile-interests-chips" id="profile-interests-list"></div>
+                <div class="profile-top-sources" id="profile-top-sources"></div>
+              </div>
+            </div>
+
             <div class="profile-section">
               <div class="profile-section-head">
                 <div class="settings-section-title">Избранное</div>
