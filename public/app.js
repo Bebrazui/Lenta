@@ -205,38 +205,59 @@ function createAvatarImg(url, className = 'avatar-img') {
   return img;
 }
 
+const failedSourceIcons = new Set();
+
 function appendSourceIcon(container, source, preferredAvatarUrl = '') {
+  const fallbackKind = source && source.kind === 'telegram' ? 'telegram' : 'rss';
+  const fallbackSvg = createSvgIcon(fallbackKind);
+  container.appendChild(fallbackSvg);
+
   const avatarUrl = preferredAvatarUrl || (source && source.id ? state.sourceAvatars.get(source.id) : '') || '';
-  const fallbackFavicon = () => {
-    if (!source || !source.url) {
-      return createSvgIcon(source && source.kind === 'telegram' ? 'telegram' : 'rss');
-    }
-    const icon = document.createElement('img');
+
+  const tryFavicon = () => {
+    if (!source || !source.url || source.kind === 'telegram') return;
+    const iconUrl = `/api/source-icon?url=${encodeURIComponent(source.url)}`;
+    if (failedSourceIcons.has(iconUrl)) return;
+    const icon = new Image();
     icon.className = 'source-icon';
     icon.alt = '';
-    icon.loading = 'lazy';
     icon.decoding = 'async';
-    icon.src = `/api/source-icon?url=${encodeURIComponent(source.url)}`;
-    icon.addEventListener('error', () => {
-      icon.replaceWith(createSvgIcon(source.kind === 'telegram' ? 'telegram' : 'rss'));
+    icon.addEventListener('load', () => {
+      if (icon.naturalWidth > 1 && fallbackSvg.isConnected) {
+        fallbackSvg.replaceWith(icon);
+      } else {
+        failedSourceIcons.add(iconUrl);
+      }
     }, { once: true });
-    return icon;
+    icon.addEventListener('error', () => {
+      failedSourceIcons.add(iconUrl);
+    }, { once: true });
+    icon.src = iconUrl;
   };
 
-  if (avatarUrl) {
-    const avatar = document.createElement('img');
+  if (avatarUrl && !failedSourceIcons.has(avatarUrl)) {
+    const avatar = new Image();
     avatar.className = 'source-avatar';
     avatar.alt = '';
-    avatar.loading = 'lazy';
     avatar.decoding = 'async';
+    avatar.addEventListener('load', () => {
+      if (avatar.naturalWidth > 1 && fallbackSvg.isConnected) {
+        fallbackSvg.replaceWith(avatar);
+      } else {
+        failedSourceIcons.add(avatarUrl);
+        tryFavicon();
+      }
+    }, { once: true });
     attachSmartImage(avatar, avatarUrl, null, {
-      onAllFail: () => avatar.replaceWith(fallbackFavicon()),
+      onAllFail: () => {
+        failedSourceIcons.add(avatarUrl);
+        tryFavicon();
+      },
     });
-    container.appendChild(avatar);
     return;
   }
 
-  container.appendChild(fallbackFavicon());
+  tryFavicon();
 }
 
 function createSvgIcon(name) {
