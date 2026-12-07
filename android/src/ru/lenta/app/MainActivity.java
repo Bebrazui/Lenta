@@ -31,8 +31,6 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        applySystemBars(true);
-
         server = new LocalHttpServer(this, () -> runOnUiThread(this::launchApkInstaller));
         try {
             serverPort = server.start();
@@ -95,6 +93,7 @@ public class MainActivity extends Activity {
         });
 
         setContentView(webView);
+        applySystemBars(true);
         webView.loadUrl("http://127.0.0.1:" + serverPort + "/");
     }
 
@@ -123,18 +122,19 @@ public class MainActivity extends Activity {
 
     private void applySystemBars(boolean dark) {
         Window window = getWindow();
+        if (window == null) return;
+        View decor = window.getDecorView();
         int bg = Color.parseColor(dark ? "#0e0e0e" : "#f5f5f5");
         window.setStatusBarColor(bg);
         window.setNavigationBarColor(bg);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            WindowInsetsController ctrl = window.getInsetsController();
+            WindowInsetsController ctrl = decor != null ? decor.getWindowInsetsController() : null;
             if (ctrl != null) {
                 int mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
                         | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
                 ctrl.setSystemBarsAppearance(dark ? 0 : mask, mask);
             }
-        } else {
-            View decor = window.getDecorView();
+        } else if (decor != null) {
             int flags = decor.getSystemUiVisibility();
             if (dark) {
                 flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
