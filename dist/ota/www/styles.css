@@ -170,7 +170,7 @@ img {
   padding-top: env(safe-area-inset-top, 0px);
   transform: translate3d(0, 0, 0);
   opacity: 1;
-  transition: background-color 220ms ease, border-color 220ms ease, transform 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease;
+  transition: background-color 220ms ease, border-color 220ms ease, transform 280ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease;
 }
 
 .topbar.is-scrolled {
@@ -1184,6 +1184,57 @@ img {
   border-top: 1px solid var(--border-subtle);
 }
 
+/* Вкладки настроек */
+.settings-tabs {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border-subtle);
+  background-color: var(--bg-page);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.settings-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.settings-tab {
+  flex: 0 0 auto;
+  height: 34px;
+  padding: 0 var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  background-color: var(--bg-app);
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease;
+}
+
+.settings-tab[hidden] {
+  display: none;
+}
+
+.settings-tab.is-active {
+  background-color: var(--text-primary);
+  color: var(--bg-page);
+}
+
+.settings-pane {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.settings-pane[hidden] {
+  display: none;
+}
+
 /* Экран управления темами и источниками */
 .sources-body {
   width: 100%;
@@ -1407,9 +1458,6 @@ img {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  max-height: 360px;
-  overflow-y: auto;
-  overscroll-behavior-y: contain;
 }
 
 .history-item {
@@ -1454,6 +1502,23 @@ img {
 .ota-meta {
   font-size: 13px;
   color: var(--text-muted);
+}
+
+.ota-auto-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: 36px;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-md);
+  background-color: var(--bg-card-subtle);
+}
+
+.ota-auto-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-body);
 }
 
 .ota-actions {

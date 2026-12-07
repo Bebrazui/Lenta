@@ -176,72 +176,93 @@
       <div class="sheet-actions"></div>
     </header>
 
+    <nav class="settings-tabs" id="settings-tabs" role="tablist" aria-label="Разделы настроек">
+      <button type="button" class="settings-tab is-active" id="tab-btn-topics" data-tab="topics" role="tab" aria-selected="true">Темы</button>
+      <button type="button" class="settings-tab" id="tab-btn-sources" data-tab="sources" role="tab" aria-selected="false">Источники</button>
+      <button type="button" class="settings-tab" id="tab-btn-history" data-tab="history" role="tab" aria-selected="false">История</button>
+      <button type="button" class="settings-tab" id="tab-btn-updates" data-tab="updates" role="tab" aria-selected="false" hidden>Обновления</button>
+    </nav>
+
     <div class="sheet-scroll" id="sources-scroll">
       <div class="sources-body">
-      <div class="panel-block">
-        <div class="section-label">Темы и приоритет</div>
-        <p class="panel-hint">Отметьте интересующие темы и задайте порядок. В режиме «Приоритет» верхние темы показываются выше.</p>
-        <div class="priority-list" id="sheet-topics-list"></div>
-      </div>
-
-      <form class="panel-block add-source-form" id="add-source-form">
-        <div class="section-label">Добавить свой канал или сайт</div>
-        <input
-          type="text"
-          id="source-input"
-          class="flat-input"
-          placeholder="Ссылка на RSS или @telegram_канал"
-          required
-        />
-        <input
-          type="text"
-          id="source-name-input"
-          class="flat-input"
-          placeholder="Название (необязательно)"
-        />
-        <select id="source-topic-select" class="flat-input" aria-label="Тема источника"></select>
-        <button type="submit" class="action-primary" id="btn-add-source">Проверить и добавить</button>
-        <p class="form-feedback" id="source-feedback" hidden></p>
-      </form>
-
-      <div class="panel-block">
-        <div class="section-label">Источники</div>
-        <div class="sources-list" id="sources-list"></div>
-      </div>
-
-      <div class="panel-block" id="ota-panel" hidden>
-        <div class="section-label">Обновления приложения</div>
-        <div class="ota-meta" id="ota-version-text"></div>
-        <input
-          type="url"
-          id="ota-url-input"
-          class="flat-input"
-          placeholder="HTTPS-адрес манифеста (например: https://.../ota/manifest.json)"
-          autocomplete="off"
-        />
-        <div class="ota-actions">
-          <button type="button" class="action-secondary" id="btn-ota-save">Сохранить адрес</button>
-          <button type="button" class="action-primary" id="btn-ota-check">Проверить обновления</button>
-          <button type="button" class="action-primary" id="btn-ota-reload" hidden>Применить обновление</button>
-          <button type="button" class="action-primary" id="btn-ota-install-apk" hidden>Установить APK</button>
+        <div class="settings-pane" id="tab-pane-topics" data-tab-pane="topics" role="tabpanel">
+          <div class="panel-block">
+            <div class="section-label">Темы и приоритет</div>
+            <p class="panel-hint">Отметьте интересующие темы и задайте порядок. В режиме «Приоритет» верхние темы показываются выше.</p>
+            <div class="priority-list" id="sheet-topics-list"></div>
+          </div>
         </div>
-        <p class="form-feedback" id="ota-feedback" hidden></p>
-      </div>
 
-      <div class="panel-block">
-        <div class="history-head">
-          <div class="section-label">История просмотра</div>
-          <button type="button" class="mini-btn" id="btn-history-clear">Очистить</button>
+        <div class="settings-pane" id="tab-pane-sources" data-tab-pane="sources" role="tabpanel" hidden>
+          <form class="panel-block add-source-form" id="add-source-form">
+            <div class="section-label">Добавить свой канал или сайт</div>
+            <input
+              type="text"
+              id="source-input"
+              class="flat-input"
+              placeholder="Ссылка на RSS или @telegram_канал"
+              required
+            />
+            <input
+              type="text"
+              id="source-name-input"
+              class="flat-input"
+              placeholder="Название (необязательно)"
+            />
+            <select id="source-topic-select" class="flat-input" aria-label="Тема источника"></select>
+            <button type="submit" class="action-primary" id="btn-add-source">Проверить и добавить</button>
+            <p class="form-feedback" id="source-feedback" hidden></p>
+          </form>
+
+          <div class="panel-block">
+            <div class="section-label">Источники</div>
+            <div class="sources-list" id="sources-list"></div>
+          </div>
         </div>
-        <input
-          type="search"
-          id="history-search-input"
-          class="flat-input"
-          placeholder="Поиск по просмотренным новостям"
-          autocomplete="off"
-        />
-        <div class="history-list" id="history-list"></div>
-      </div>
+
+        <div class="settings-pane" id="tab-pane-history" data-tab-pane="history" role="tabpanel" hidden>
+          <div class="panel-block">
+            <div class="history-head">
+              <div class="section-label">История просмотра</div>
+              <button type="button" class="mini-btn" id="btn-history-clear">Очистить</button>
+            </div>
+            <input
+              type="search"
+              id="history-search-input"
+              class="flat-input"
+              placeholder="Поиск по просмотренным новостям"
+              autocomplete="off"
+            />
+            <div class="history-list" id="history-list"></div>
+          </div>
+        </div>
+
+        <div class="settings-pane" id="tab-pane-updates" data-tab-pane="updates" role="tabpanel" hidden>
+          <div class="panel-block" id="ota-panel">
+            <div class="section-label">Обновления приложения</div>
+            <div class="ota-meta" id="ota-version-text"></div>
+            <div class="ota-auto-row">
+              <span class="ota-auto-label">Автообновление при запуске</span>
+              <button type="button" class="switch-btn is-on" id="btn-ota-auto" role="switch" aria-checked="true" aria-label="Автообновление">
+                <span class="switch-thumb"></span>
+              </button>
+            </div>
+            <input
+              type="url"
+              id="ota-url-input"
+              class="flat-input"
+              placeholder="HTTPS-адрес манифеста (например: https://.../ota/manifest.json)"
+              autocomplete="off"
+            />
+            <div class="ota-actions">
+              <button type="button" class="action-secondary" id="btn-ota-save">Сохранить адрес</button>
+              <button type="button" class="action-primary" id="btn-ota-check">Проверить обновления</button>
+              <button type="button" class="action-primary" id="btn-ota-reload" hidden>Применить обновление</button>
+              <button type="button" class="action-primary" id="btn-ota-install-apk" hidden>Установить APK</button>
+            </div>
+            <p class="form-feedback" id="ota-feedback" hidden></p>
+          </div>
+        </div>
       </div>
     </div>
   </section>

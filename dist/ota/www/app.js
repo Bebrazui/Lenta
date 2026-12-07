@@ -8,6 +8,7 @@ const STORAGE_HISTORY = 'news_history_v1';
 const STORAGE_FEED_CACHE = 'news_feed_cache_v1';
 const STORAGE_CATALOG_CACHE = 'news_catalog_cache_v1';
 const STORAGE_SOURCES_CACHE = 'news_sources_cache_v1';
+const STORAGE_OTA_AUTO = 'news_ota_auto_v1';
 const AUTO_REFRESH_MS = 5 * 60 * 1000;
 
 const state = {
@@ -20,6 +21,9 @@ const state = {
   historyQuery: '',
   loading: false,
   sourcesDirty: false,
+  settingsTab: 'topics',
+  otaAutoUpdate: localStorage.getItem(STORAGE_OTA_AUTO) !== '0',
+  pendingAutoOtaReload: false,
   savedScrollY: 0,
   bookmarks: loadJsonStorage(STORAGE_BOOKMARKS, []),
   readIds: new Set(loadJsonStorage(STORAGE_READ, [])),
@@ -73,6 +77,8 @@ const els = {
   readerFooter: document.getElementById('reader-footer'),
   sourcesSheet: document.getElementById('sources-sheet'),
   sourcesScroll: document.getElementById('sources-scroll'),
+  settingsTabs: document.getElementById('settings-tabs'),
+  tabBtnUpdates: document.getElementById('tab-btn-updates'),
   btnSourcesClose: document.getElementById('btn-sources-close'),
   addSourceForm: document.getElementById('add-source-form'),
   sourceInput: document.getElementById('source-input'),
@@ -85,6 +91,7 @@ const els = {
   historyList: document.getElementById('history-list'),
   otaPanel: document.getElementById('ota-panel'),
   otaVersionText: document.getElementById('ota-version-text'),
+  btnOtaAuto: document.getElementById('btn-ota-auto'),
   otaUrlInput: document.getElementById('ota-url-input'),
   btnOtaSave: document.getElementById('btn-ota-save'),
   btnOtaCheck: document.getElementById('btn-ota-check'),
@@ -1405,6 +1412,10 @@ function closeSheets({ fromPopState = false, immediate = false } = {}) {
       state.sourcesDirty = false;
       fetchFeed(true);
     }
+    if (state.pendingAutoOtaReload) {
+      state.pendingAutoOtaReload = false;
+      location.reload();
+    }
   };
 
   if (immediate) {
@@ -2100,12 +2111,100 @@ function attachSwipeBack(sheetEl) {
   sheetEl.addEventListener('touchcancel', finish, { passive: true });
 }
 
+const SETTINGS_TAB_ORDER = ['topics', 'sources', 'history', 'updates'];
+
+function getVisibleSettingsTabs() {
+  return SETTINGS_TAB_ORDER.filter((tabId) => {
+    const btn = els.settingsTabs?.querySelector(`[data-tab="${tabId}"]`);
+    return Boolean(btn && !btn.hidden);
+  });
+}
+
+function switchSettingsTab(tabId, { animate = true } = {}) {
+  const visibleTabs = getVisibleSettingsTabs();
+  const nextTab = visibleTabs.includes(tabId) ? tabId : (visibleTabs[0] || 'topics');
+  const prevIdx = visibleTabs.indexOf(state.settingsTab);
+  const nextIdx = visibleTabs.indexOf(nextTab);
+  const dir = nextIdx >= prevIdx ? 1 : -1;
+  state.settingsTab = nextTab;
+
+  if (els.settingsTabs) {
+    for (const btn of els.settingsTabs.querySelectorAll('.settings-tab')) {
+      const active = btn.dataset.tab === nextTab;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-selected', active ? 'true' : 'false');
+    }
+  }
+
+  let activePane = null;
+  for (const pane of document.querySelectorAll('.settings-pane')) {
+    const active = pane.dataset.tabPane === nextTab;
+    pane.hidden = !active;
+    if (active) activePane = pane;
+  }
+
+  if (els.sourcesScroll) els.sourcesScroll.scrollTop = 0;
+
+  if (animate && activePane && typeof activePane.animate === 'function' && !prefersReducedMotion()) {
+    activePane.animate(
+      [
+        { opacity: 0.35, transform: `translate3d(${dir * 22}px, 0, 0)` },
+        { opacity: 1, transform: 'translate3d(0, 0, 0)' },
+      ],
+      { duration: 200, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+    );
+  }
+}
+
+function bindSettingsTabs() {
+  if (!els.settingsTabs) return;
+  els.settingsTabs.addEventListener('click', (e) => {
+    const btn = e.target.closest('.settings-tab');
+    if (!btn || btn.hidden) return;
+    haptic(6);
+    switchSettingsTab(btn.dataset.tab);
+  });
+
+  if (els.sourcesScroll) {
+    let startX = 0;
+    let startY = 0;
+    let tracking = false;
+    els.sourcesScroll.addEventListener('touchstart', (e) => {
+      if (e.touches.length !== 1) return;
+      const x = e.touches[0].clientX;
+      if (x <= 44) {
+        tracking = false;
+        return;
+      }
+      startX = x;
+      startY = e.touches[0].clientY;
+      tracking = true;
+    }, { passive: true });
+    els.sourcesScroll.addEventListener('touchend', (e) => {
+      if (!tracking || e.changedTouches.length !== 1) return;
+      tracking = false;
+      const dx = e.changedTouches[0].clientX - startX;
+      const dy = e.changedTouches[0].clientY - startY;
+      if (Math.abs(dx) < 56 || Math.abs(dx) < Math.abs(dy) * 1.35) return;
+      const order = getVisibleSettingsTabs();
+      const idx = order.indexOf(state.settingsTab);
+      if (idx === -1) return;
+      const targetIdx = dx < 0 ? idx + 1 : idx - 1;
+      if (targetIdx >= 0 && targetIdx < order.length) {
+        haptic(6);
+        switchSettingsTab(order[targetIdx]);
+      }
+    }, { passive: true });
+  }
+}
+
 function openSourcesSheet() {
   state.savedScrollY = window.scrollY;
   els.sourceFeedback.hidden = true;
   renderPriorityList();
   renderSourcesList();
   renderHistoryList();
+  switchSettingsTab(state.settingsTab || 'topics', { animate: false });
   els.sourcesSheet.style.transform = '';
   els.sourcesSheet.hidden = false;
   if (els.sourcesScroll) els.sourcesScroll.scrollTop = 0;
@@ -2120,9 +2219,16 @@ function showOtaFeedback(message, isError = false) {
   els.otaFeedback.hidden = false;
 }
 
+function updateOtaAutoSwitchUi() {
+  if (!els.btnOtaAuto) return;
+  els.btnOtaAuto.classList.toggle('is-on', state.otaAutoUpdate);
+  els.btnOtaAuto.setAttribute('aria-checked', state.otaAutoUpdate ? 'true' : 'false');
+}
+
 function applyOtaStatusUi(status) {
   if (!els.otaPanel || !status || !status.supported) return;
-  els.otaPanel.hidden = false;
+  if (els.tabBtnUpdates) els.tabBtnUpdates.hidden = false;
+  updateOtaAutoSwitchUi();
   if (els.otaVersionText) {
     els.otaVersionText.textContent = `APK ${status.apkVersionName} (сборка ${status.apkVersionCode}) · интерфейс v${status.webVersion}`;
   }
@@ -2138,34 +2244,58 @@ function applyOtaStatusUi(status) {
   }
 }
 
-async function initOtaUpdater() {
-  if (!window.LentaNative || !els.otaPanel) return;
+async function runAutoOtaCheck({ minIntervalMs = 60 * 1000, allowImmediateReload = false } = {}) {
+  if (!window.LentaNative || !els.otaPanel || !state.otaAutoUpdate || !navigator.onLine) return;
+  const lastClientCheck = Number(sessionStorage.getItem('news_last_ota_try') || 0);
+  if (Date.now() - lastClientCheck < minIntervalMs) return;
+  sessionStorage.setItem('news_last_ota_try', String(Date.now()));
   try {
     const res = await fetch('/api/ota/status');
     if (!res.ok) return;
     const status = await res.json();
     applyOtaStatusUi(status);
+    if (!status.otaUrl) return;
 
-    const sixHours = 6 * 60 * 60 * 1000;
-    if (
-      status.otaUrl &&
-      navigator.onLine &&
-      Date.now() - Number(status.lastCheckAt || 0) > sixHours
-    ) {
-      const checkRes = await fetch('/api/ota/check', { method: 'POST' });
-      if (checkRes.ok) {
-        const nextStatus = await checkRes.json();
-        applyOtaStatusUi(nextStatus);
-        if (nextStatus.updatedWeb) {
-          showOtaFeedback(`Загружено обновление интерфейса v${nextStatus.webVersion}. Нажмите «Применить обновление» в настройках.`);
-        }
+    const checkRes = await fetch('/api/ota/check', { method: 'POST' });
+    if (!checkRes.ok) return;
+    const nextStatus = await checkRes.json();
+    applyOtaStatusUi(nextStatus);
+    if (nextStatus.updatedWeb) {
+      if (allowImmediateReload && els.readerSheet.hidden && els.sourcesSheet.hidden) {
+        location.reload();
+        return;
       }
+      state.pendingAutoOtaReload = true;
+      showOtaFeedback(`Загружено обновление v${nextStatus.webVersion}. Оно применится при возврате в ленту.`);
+    } else if (nextStatus.apkAvailable) {
+      showOtaFeedback(`Доступна новая сборка APK (${nextStatus.latestApkVersionName}).`);
     }
   } catch { /* ignore background OTA failure */ }
 }
 
+async function initOtaUpdater() {
+  if (!window.LentaNative || !els.otaPanel) return;
+  try {
+    const res = await fetch('/api/ota/status');
+    if (res.ok) {
+      const status = await res.json();
+      applyOtaStatusUi(status);
+    }
+  } catch { /* ignore */ }
+  await runAutoOtaCheck({ minIntervalMs: 60 * 1000, allowImmediateReload: true });
+}
+
 function bindOtaEvents() {
   if (!els.otaPanel) return;
+
+  updateOtaAutoSwitchUi();
+  els.btnOtaAuto?.addEventListener('click', () => {
+    haptic(8);
+    state.otaAutoUpdate = !state.otaAutoUpdate;
+    localStorage.setItem(STORAGE_OTA_AUTO, state.otaAutoUpdate ? '1' : '0');
+    updateOtaAutoSwitchUi();
+    showOtaFeedback(state.otaAutoUpdate ? 'Автообновление включено.' : 'Автообновление отключено.');
+  });
 
   els.btnOtaSave?.addEventListener('click', async () => {
     const otaUrl = els.otaUrlInput ? els.otaUrlInput.value.trim() : '';
@@ -2250,7 +2380,12 @@ function startApp() {
   if (state.items.length) { if (state.updatedAt) updateFeedTimestamp(state.updatedAt); renderFeed(); }
   window.setInterval(() => { if (!document.hidden && navigator.onLine) fetchFeed(true); }, AUTO_REFRESH_MS);
   window.addEventListener('online', () => fetchFeed(true));
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && navigator.onLine && Date.now() - state.updatedAt > 60 * 1000) fetchFeed(true); });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && navigator.onLine) {
+      if (Date.now() - state.updatedAt > 60 * 1000) fetchFeed(true);
+      runAutoOtaCheck({ minIntervalMs: 3 * 60 * 1000, allowImmediateReload: false });
+    }
+  });
   els.btnSidebarManage?.addEventListener('click', openSourcesSheet);
   els.historySearchInput?.addEventListener('input', () => {
     state.historyQuery = els.historySearchInput.value;
@@ -2385,9 +2520,9 @@ function startApp() {
         topbarEl.classList.remove('is-hidden-scroll');
         return;
       }
-      if (y > 72 && y - upAnchorY >= 20) {
+      if (y > 220 && y - upAnchorY >= 64) {
         topbarEl.classList.add('is-hidden-scroll');
-      } else if (downAnchorY - y >= 14) {
+      } else if (downAnchorY - y >= 6) {
         topbarEl.classList.remove('is-hidden-scroll');
       }
     };
@@ -2404,15 +2539,16 @@ function startApp() {
       if (sortControl && window.matchMedia('(max-width: 767px)').matches) {
         if (y <= 20) {
           sortControl.classList.remove('is-hidden-scroll');
-        } else if (y > 72 && y - upAnchorY >= 20) {
+        } else if (y > 220 && y - upAnchorY >= 64) {
           sortControl.classList.add('is-hidden-scroll');
-        } else if (downAnchorY - y >= 14) {
+        } else if (downAnchorY - y >= 6) {
           sortControl.classList.remove('is-hidden-scroll');
         }
       }
       lastScrollY = y;
     }, { passive: true });
   }
+  bindSettingsTabs();
   fetchFeed(false);
   bindOtaEvents();
   initOtaUpdater();
