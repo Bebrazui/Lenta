@@ -202,9 +202,16 @@ function initTheme() {
   applyTheme('dark');
 }
 
+let themeIconRotation = 0;
+
 function toggleTheme() {
   const current = document.documentElement.getAttribute('data-theme');
   const next = current === 'dark' ? 'light' : 'dark';
+  themeIconRotation += 360;
+  const wrap = document.getElementById('theme-icon-wrap');
+  if (wrap && !prefersReducedMotion()) {
+    wrap.style.transform = `rotate(${themeIconRotation}deg)`;
+  }
   localStorage.setItem(STORAGE_THEME, next);
   applyTheme(next);
 }
@@ -1638,6 +1645,81 @@ function animateSheetHorizontal(sheetEl, fromX, toX, duration, onDone) {
   };
 }
 
+function animatePanelEnter(el, { y = 10, duration = 220 } = {}) {
+  if (!el || prefersReducedMotion() || typeof el.animate !== 'function') return;
+  for (const prev of el.getAnimations ? el.getAnimations() : []) {
+    try { prev.cancel(); } catch { /* ignore */ }
+  }
+  el.animate(
+    [
+      { opacity: 0, transform: `translate3d(0, ${y}px, 0)` },
+      { opacity: 1, transform: 'translate3d(0, 0, 0)' },
+    ],
+    { duration, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+  );
+}
+
+function animateDesktopSheet(sheetEl, opening, duration, onDone) {
+  if (!sheetEl || prefersReducedMotion() || typeof sheetEl.animate !== 'function') {
+    if (onDone) onDone();
+    return;
+  }
+  const from = opening
+    ? { opacity: 0, transform: 'translate3d(0, 14px, 0)' }
+    : { opacity: 1, transform: 'translate3d(0, 0, 0)' };
+  const to = opening
+    ? { opacity: 1, transform: 'translate3d(0, 0, 0)' }
+    : { opacity: 0, transform: 'translate3d(0, 14px, 0)' };
+  const anim = sheetEl.animate([from, to], {
+    duration,
+    easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+    fill: 'forwards',
+  });
+  state.activeAnims = [...(state.activeAnims || []), anim];
+  anim.onfinish = () => {
+    try { anim.cancel(); } catch { /* ignore */ }
+    if (onDone) onDone();
+  };
+}
+
+function isSearchOpen() {
+  const topbar = document.querySelector('.topbar');
+  return Boolean(topbar && topbar.classList.contains('is-search-open'));
+}
+
+function setSearchOpen(open, { clear = false, focus = false } = {}) {
+  const topbar = document.querySelector('.topbar');
+  if (!topbar || !els.searchBar || !els.searchInput) return;
+  const wasOpen = topbar.classList.contains('is-search-open');
+  const nextOpen = Boolean(open);
+  topbar.classList.toggle('is-search-open', nextOpen);
+  els.searchBar.setAttribute('aria-hidden', nextOpen ? 'false' : 'true');
+  els.searchInput.tabIndex = nextOpen ? 0 : -1;
+  if (els.btnSearchClear) els.btnSearchClear.tabIndex = nextOpen ? 0 : -1;
+  els.btnSearchToggle?.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
+
+  if (nextOpen) {
+    topbar.classList.remove('is-scrolled', 'is-hidden-scroll');
+    if (focus) {
+      requestAnimationFrame(() => {
+        if (isSearchOpen()) els.searchInput.focus();
+      });
+    }
+    return;
+  }
+
+  if (wasOpen && document.activeElement === els.searchInput) {
+    els.searchInput.blur();
+  }
+  const hadQuery = Boolean(state.searchQuery);
+  if (clear) {
+    state.searchQuery = '';
+    els.searchInput.value = '';
+    if (hadQuery) renderFeed({ animate: true });
+  }
+  topbar.classList.toggle('is-scrolled', window.scrollY > 14 && state.activeTab !== 'profile');
+}
+
 function openArticle(item, cardEl, { fromHistory = false } = {}) {
   const wasSourcesOpen = !els.sourcesSheet.hidden;
   if (!wasSourcesOpen && els.readerSheet.hidden) {
@@ -1812,7 +1894,7 @@ function closeSheets({ fromPopState = false, immediate = false } = {}) {
     const targetY = state.savedScrollY || 0;
     if (topbarEl) {
       topbarEl.style.transition = 'none';
-      topbarEl.classList.toggle('is-scrolled', targetY > 14 && !(els.searchBar && !els.searchBar.hidden));
+      topbarEl.classList.toggle('is-scrolled', targetY > 14 && !isSearchOpen() && state.activeTab !== 'profile');
     }
     document.body.style.overflow = '';
     if (Math.abs(window.scrollY - targetY) > 1) {
@@ -1863,6 +1945,8 @@ function closeSheets({ fromPopState = false, immediate = false } = {}) {
   state.isClosingSheet = true;
   if (readerWasOpen) {
     animateReaderToCard(originCard, finishAll);
+  } else if (isDesktopSettings()) {
+    animateDesktopSheet(els.sourcesSheet, false, 190, finishAll);
   } else {
     animateSheetHorizontal(els.sourcesSheet, '0px', '100%', 230, finishAll);
   }
@@ -2066,6 +2150,10 @@ function bindEvents() {
     }
     if (!els.readerSheet.hidden || !els.sourcesSheet.hidden) {
       closeSheets();
+      return;
+    }
+    if (isSearchOpen()) {
+      setSearchOpen(false, { clear: true });
     }
   });
 
@@ -2085,25 +2173,8 @@ function bindEvents() {
     if (state.activeTab === 'profile' && typeof state.setMainTab === 'function') {
       state.setMainTab(state.lastFeedTab || 'priority');
     }
-    const nextHidden = !els.searchBar.hidden;
-    els.searchBar.hidden = nextHidden;
-    if (!nextHidden) {
-      document.querySelector('.topbar')?.classList.remove('is-scrolled', 'is-hidden-scroll');
-      if (typeof els.searchBar.animate === 'function' && !prefersReducedMotion()) {
-        els.searchBar.animate(
-          [
-            { opacity: 0, transform: 'translate3d(0, -6px, 0)' },
-            { opacity: 1, transform: 'translate3d(0, 0, 0)' },
-          ],
-          { duration: 180, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' }
-        );
-      }
-      els.searchInput.focus();
-    } else if (state.searchQuery) {
-      state.searchQuery = '';
-      els.searchInput.value = '';
-      renderFeed({ animate: true });
-    }
+    const nextOpen = !isSearchOpen();
+    setSearchOpen(nextOpen, { clear: !nextOpen, focus: nextOpen });
   });
 
   els.searchInput?.addEventListener('input', () => {
@@ -2113,15 +2184,15 @@ function bindEvents() {
 
   els.searchInput?.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') e.preventDefault();
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      setSearchOpen(false, { clear: true });
+    }
   });
 
   els.btnSearchClear?.addEventListener('click', (e) => {
     e.preventDefault();
-    const hadQuery = Boolean(state.searchQuery);
-    state.searchQuery = '';
-    if (els.searchInput) els.searchInput.value = '';
-    if (els.searchBar) els.searchBar.hidden = true;
-    if (hadQuery) renderFeed();
+    setSearchOpen(false, { clear: true });
   });
 
   els.addSourceForm?.addEventListener('submit', addSource);
@@ -2149,12 +2220,8 @@ window.__lentaHandleBack = () => {
     closeSheets({ fromPopState: false });
     return true;
   }
-  if (els.searchBar && !els.searchBar.hidden) {
-    const hadQuery = Boolean(state.searchQuery);
-    state.searchQuery = '';
-    if (els.searchInput) els.searchInput.value = '';
-    els.searchBar.hidden = true;
-    if (hadQuery) renderFeed({ animate: true });
+  if (isSearchOpen()) {
+    setSearchOpen(false, { clear: true });
     return true;
   }
   if (state.activeTab === 'profile' && typeof state.setMainTab === 'function') {
@@ -2748,6 +2815,9 @@ function showSettingsScreen(subId = null, { animate = true, direction = 1 } = {}
   const canAnimate = !desktop && animate && incomingPane && typeof incomingPane.animate === 'function' && !prefersReducedMotion();
   if (!canAnimate) {
     if (outgoingPane) outgoingPane.hidden = true;
+    if (desktop && animate && incomingPane && prevPaneName !== nextPaneName) {
+      animatePanelEnter(incomingPane, { y: 8, duration: 190 });
+    }
     return;
   }
 
@@ -2804,7 +2874,7 @@ function bindSettingsTabs() {
     if (subId === 'sources') renderSourcesList();
     if (subId === 'history') renderHistoryList();
     const desktop = isDesktopSettings();
-    showSettingsScreen(subId, { animate: !desktop, direction: 1 });
+    showSettingsScreen(subId, { animate: true, direction: 1 });
     if (!desktop && history.state?.sub !== subId) {
       history.pushState({ sheet: 'sources', sub: subId }, '');
     }
@@ -2826,7 +2896,11 @@ function openSourcesSheet(initialSub = null) {
   els.sourcesSheet.hidden = false;
   if (els.sourcesScroll) els.sourcesScroll.scrollTop = 0;
   document.body.style.overflow = 'hidden';
-  animateSheetHorizontal(els.sourcesSheet, '100%', '0px', 270);
+  if (desktop) {
+    animateDesktopSheet(els.sourcesSheet, true, 230);
+  } else {
+    animateSheetHorizontal(els.sourcesSheet, '100%', '0px', 270);
+  }
   if (history.state?.sheet !== 'sources') history.pushState({ sheet: 'sources' }, '');
   if (!desktop && sub && history.state?.sub !== sub) history.pushState({ sheet: 'sources', sub }, '');
 }
@@ -3407,7 +3481,7 @@ function startApp() {
       }
 
       if (tab === 'profile') {
-        if (els.searchBar) els.searchBar.hidden = true;
+        setSearchOpen(false, { clear: false });
         if (els.feedContainer) els.feedContainer.hidden = true;
         if (els.profileView) els.profileView.hidden = false;
         sortControl?.classList.remove('is-hidden-scroll');
@@ -3415,6 +3489,7 @@ function startApp() {
         renderProfileView();
         refreshProfileCacheStats();
         window.scrollTo({ top: 0, behavior: 'instant' });
+        animatePanelEnter(els.profileView, { y: 12, duration: 220 });
       } else {
         state.lastFeedTab = tab;
         state.sortMode = tab;
@@ -3426,6 +3501,7 @@ function startApp() {
             fetchFeed(true);
           }
           window.scrollTo({ top: 0, behavior: 'instant' });
+          animatePanelEnter(els.feedContainer, { y: 10, duration: 200 });
         }
         tabRenderRaf = requestAnimationFrame(() => {
           tabRenderRaf = 0;
@@ -3555,9 +3631,8 @@ function startApp() {
 
     const syncTopbarScroll = (y) => {
       if (!topbarEl) return;
-      const searchOpen = Boolean(els.searchBar && !els.searchBar.hidden);
       topbarEl.classList.remove('is-hidden-scroll');
-      if (searchOpen || y <= 14) {
+      if (isSearchOpen() || state.activeTab === 'profile' || y <= 14) {
         topbarEl.classList.remove('is-scrolled');
         upAnchorY = y;
         downAnchorY = y;

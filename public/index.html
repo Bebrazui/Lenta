@@ -90,13 +90,15 @@
               <span>Настройки</span>
             </button>
             <button type="button" class="icon-btn" id="btn-theme" aria-label="Сменить тему" title="Сменить тему">
-              <svg class="ico icon-sun" viewBox="0 0 16 16" aria-hidden="true">
-                <circle cx="8" cy="8" r="2.8" />
-                <path d="M8 1.8v1.4M8 12.8v1.4M3.6 3.6l1 1M11.4 11.4l1 1M1.8 8h1.4M12.8 8h1.4M3.6 12.4l1-1M11.4 4.6l1-1" />
-              </svg>
-              <svg class="ico icon-moon" viewBox="0 0 16 16" aria-hidden="true">
-                <path d="M13.2 9.4A5.5 5.5 0 0 1 6.6 2.8a5.5 5.5 0 1 0 6.6 6.6Z" />
-              </svg>
+              <span class="theme-icon-wrap" id="theme-icon-wrap" aria-hidden="true">
+                <svg class="ico icon-sun" viewBox="0 0 16 16">
+                  <circle cx="8" cy="8" r="2.8" />
+                  <path d="M8 1.8v1.4M8 12.8v1.4M3.6 3.6l1 1M11.4 11.4l1 1M1.8 8h1.4M12.8 8h1.4M3.6 12.4l1-1M11.4 4.6l1-1" />
+                </svg>
+                <svg class="ico icon-moon" viewBox="0 0 16 16">
+                  <path d="M13.2 9.4A5.5 5.5 0 0 1 6.6 2.8a5.5 5.5 0 1 0 6.6 6.6Z" />
+                </svg>
+              </span>
             </button>
             <button type="button" class="icon-btn" id="btn-refresh" aria-label="Обновить ленту" title="Обновить ленту">
               <svg class="ico" viewBox="0 0 16 16" aria-hidden="true">
@@ -105,20 +107,29 @@
               </svg>
             </button>
           </div>
-        </div>
 
-        <div class="search-bar" id="search-bar" hidden>
-          <input
-            type="search"
-            id="search-input"
-            class="flat-input"
-            placeholder="Поиск по заголовкам и тексту"
-            autocomplete="off"
-            aria-label="Поиск по ленте"
-          />
-          <button type="button" class="pill-btn" id="btn-search-clear">Сброс</button>
+          <div class="search-bar" id="search-bar" aria-hidden="true">
+            <svg class="ico search-bar-ico" viewBox="0 0 16 16" aria-hidden="true">
+              <circle cx="7" cy="7" r="4.5" />
+              <line x1="10.5" y1="10.5" x2="13.5" y2="13.5" />
+            </svg>
+            <input
+              type="search"
+              id="search-input"
+              class="search-bar-input"
+              placeholder="Поиск по заголовкам и тексту"
+              autocomplete="off"
+              aria-label="Поиск по ленте"
+              tabindex="-1"
+            />
+            <button type="button" class="icon-btn search-close-btn" id="btn-search-clear" aria-label="Закрыть поиск" title="Закрыть поиск" tabindex="-1">
+              <svg class="ico" viewBox="0 0 16 16" aria-hidden="true">
+                <line x1="4" y1="4" x2="12" y2="12" />
+                <line x1="12" y1="4" x2="4" y2="12" />
+              </svg>
+            </button>
+          </div>
         </div>
-
       </header>
 
       <main class="feed-container" id="feed-container">
