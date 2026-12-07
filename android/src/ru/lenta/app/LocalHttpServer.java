@@ -43,8 +43,8 @@ public final class LocalHttpServer {
     private static final long SOURCE_CACHE_TTL_MS = 3 * 60 * 1000L;
     private static final long DEAD_HOST_TTL_MS = 5 * 60 * 1000L;
     private static final long DEAD_FEED_HOST_TTL_MS = 3 * 60 * 1000L;
-    private static final long INITIAL_FEED_WAIT_MS = 3200L;
-    private static final long MAX_FEED_EMPTY_WAIT_MS = 5200L;
+    private static final long INITIAL_FEED_WAIT_MS = 1800L;
+    private static final long MAX_FEED_EMPTY_WAIT_MS = 3600L;
     private static final long MAX_IMAGE_CACHE_BYTES = 64L * 1024L * 1024L;
     private static final int MAX_IMAGE_CACHE_FILES = 450;
     private static final long MAX_ARTICLE_CACHE_BYTES = 16L * 1024L * 1024L;
@@ -704,7 +704,7 @@ public final class LocalHttpServer {
 
         FetchResult res;
         try {
-            res = httpFetch(url, 3 * 1024 * 1024, "application/rss+xml, application/atom+xml, application/xml, application/json, text/html;q=0.9, */*;q=0.8", 3500, 4800);
+            res = httpFetch(url, 3 * 1024 * 1024, "application/rss+xml, application/atom+xml, application/xml, application/json, text/html;q=0.9, */*;q=0.8", 3000, 4000);
         } catch (Exception e) {
             if (!host.isEmpty()) {
                 deadFeedHosts.put(host, System.currentTimeMillis() + DEAD_FEED_HOST_TTL_MS);

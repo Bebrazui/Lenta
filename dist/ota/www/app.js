@@ -10,7 +10,12 @@ const STORAGE_CATALOG_CACHE = 'news_catalog_cache_v1';
 const STORAGE_SOURCES_CACHE = 'news_sources_cache_v1';
 const STORAGE_OTA_AUTO = 'news_ota_auto_v1';
 const STORAGE_PROFILE = 'news_profile_v1';
+const STORAGE_RESERVE_CACHE = 'news_reserve_cache_v1';
+const RESERVE_LIMIT = 20;
 const AUTO_REFRESH_MS = 5 * 60 * 1000;
+
+const consumedReserve = loadJsonStorage(STORAGE_RESERVE_CACHE, null);
+try { localStorage.removeItem(STORAGE_RESERVE_CACHE); } catch { /* ignore */ }
 
 const state = {
   items: [],
@@ -30,6 +35,10 @@ const state = {
   otaAutoUpdate: localStorage.getItem(STORAGE_OTA_AUTO) !== '0',
   pendingAutoOtaReload: false,
   savedScrollY: 0,
+  entryReserveItems: Array.isArray(consumedReserve) ? consumedReserve : [],
+  entryReserveIds: new Set((Array.isArray(consumedReserve) ? consumedReserve : []).map((i) => i && i.id).filter(Boolean)),
+  sessionReservedIds: new Set(),
+  reserveSavedThisSession: false,
   profile: loadJsonStorage(STORAGE_PROFILE, { name: 'Читатель' }),
   bookmarks: loadJsonStorage(STORAGE_BOOKMARKS, []),
   readIds: new Set(loadJsonStorage(STORAGE_READ, [])),
@@ -48,17 +57,23 @@ function syncSourceAvatars(items) {
   }
 }
 
-const cachedFeed = loadJsonStorage(STORAGE_FEED_CACHE, null);
-if (cachedFeed && Array.isArray(cachedFeed.items)) {
-  state.items = cachedFeed.items;
-  state.updatedAt = Number(cachedFeed.updatedAt) || 0;
+if (state.entryReserveItems.length > 0) {
+  state.items = [...state.entryReserveItems];
   syncSourceAvatars(state.items);
+} else {
+  const cachedFeed = loadJsonStorage(STORAGE_FEED_CACHE, null);
+  if (cachedFeed && Array.isArray(cachedFeed.items)) {
+    state.items = cachedFeed.items;
+    state.updatedAt = Number(cachedFeed.updatedAt) || 0;
+    syncSourceAvatars(state.items);
+  }
 }
 
 const els = {
   metaThemeColor: document.getElementById('meta-theme-color'),
   feedUpdated: document.getElementById('feed-updated'),
   btnSearchToggle: document.getElementById('btn-search-toggle'),
+  btnDesktopProfile: document.getElementById('btn-desktop-profile'),
   btnSources: document.getElementById('btn-sources'),
   btnTheme: document.getElementById('btn-theme'),
   btnRefresh: document.getElementById('btn-refresh'),
@@ -308,6 +323,12 @@ function createSvgIcon(name) {
     const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
     path.setAttribute('d', 'M4.5 4.5 11.5 11.5M11.5 4.5 4.5 11.5');
     svg.appendChild(path);
+  } else if (name === 'eye-off') {
+    const eye = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    eye.setAttribute('d', 'M2.2 8s2.3-3.6 5.8-3.6S13.8 8 13.8 8s-2.3 3.6-5.8 3.6S2.2 8 2.2 8Z');
+    const slash = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    slash.setAttribute('d', 'M3 13 13 3');
+    svg.append(eye, slash);
   }
 
   return svg;
@@ -2050,6 +2071,7 @@ function renderSidebar() {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'sidebar-row' + (state.activeFilter === 'topic:' + id ? ' is-active' : '');
+    button.title = 'Фильтровать по теме';
     button.textContent = topic.label;
     button.addEventListener('click', () => {
       const nextFilter = 'topic:' + id;
@@ -2059,10 +2081,25 @@ function renderSidebar() {
     els.sidebarTopics.appendChild(button);
   }
   els.sidebarSources.replaceChildren();
+  if (state.activeFilter !== 'all') {
+    const resetBtn = document.createElement('button');
+    resetBtn.type = 'button';
+    resetBtn.className = 'sidebar-row sidebar-reset-row';
+    resetBtn.textContent = 'Все источники';
+    resetBtn.addEventListener('click', () => {
+      state.activeFilter = 'all';
+      renderSidebar(); renderFeed();
+    });
+    els.sidebarSources.appendChild(resetBtn);
+  }
   for (const source of state.sources.filter((entry) => entry.enabled !== false)) {
+    const wrap = document.createElement('div');
+    wrap.className = 'sidebar-source-wrap';
+
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'sidebar-row' + (state.activeFilter === source.id ? ' is-active' : '');
+    button.title = 'Клик — фильтр по источнику';
     appendSourceIcon(button, source);
     const label = document.createElement('span');
     label.textContent = source.name || source.handle || source.url;
@@ -2071,7 +2108,21 @@ function renderSidebar() {
       state.activeFilter = state.activeFilter === source.id ? 'all' : source.id;
       renderSidebar(); renderFeed();
     });
-    els.sidebarSources.appendChild(button);
+
+    const muteBtn = document.createElement('button');
+    muteBtn.type = 'button';
+    muteBtn.className = 'sidebar-mute-btn';
+    muteBtn.title = 'Скрыть источник';
+    muteBtn.setAttribute('aria-label', 'Скрыть ' + label.textContent);
+    muteBtn.appendChild(createSvgIcon('eye-off'));
+    muteBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (state.activeFilter === source.id) state.activeFilter = 'all';
+      toggleSource(source.id, false);
+    });
+
+    wrap.append(button, muteBtn);
+    els.sidebarSources.appendChild(wrap);
   }
 }
 function renderTopicSelect() {
@@ -2175,6 +2226,48 @@ async function loadCatalogIfNeeded() {
   renderTopicSelect();
 }
 
+function applyReserveAndMergeFeed(freshItems, isPartial = false) {
+  const fresh = Array.isArray(freshItems) ? freshItems : [];
+  if (!state.reserveSavedThisSession && fresh.length > 0) {
+    const selected = new Set(state.preferences?.selectedTopics || []);
+    const candidates = fresh.filter((item) => {
+      if (!item || !item.id || isItemRead(item) || state.entryReserveIds.has(item.id)) return false;
+      if (selected.size > 0 && item.topic && item.topic !== 'custom' && !selected.has(item.topic)) return false;
+      return true;
+    });
+    const shouldReserveNow = (!isPartial && candidates.length > 10) || candidates.length >= 35;
+    if (shouldReserveNow) {
+      const reserveCount = Math.min(RESERVE_LIMIT, Math.max(0, candidates.length - 10));
+      const pool = [...candidates];
+      for (let i = pool.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [pool[i], pool[j]] = [pool[j], pool[i]];
+      }
+      const nextReserve = pool.slice(0, reserveCount);
+      if (nextReserve.length > 0) {
+        state.sessionReservedIds = new Set(nextReserve.map((item) => item.id));
+        state.reserveSavedThisSession = true;
+        saveJsonStorage(STORAGE_RESERVE_CACHE, nextReserve);
+      }
+    }
+  }
+
+  const seenKeys = new Set();
+  const merged = [];
+  const pushUnique = (item) => {
+    if (!item || !item.id || state.sessionReservedIds.has(item.id)) return;
+    const canon = canonicalArticleKey(item) || item.id;
+    if (seenKeys.has(canon) || seenKeys.has(item.id)) return;
+    seenKeys.add(canon);
+    seenKeys.add(item.id);
+    merged.push(item);
+  };
+
+  for (const item of fresh) pushUnique(item);
+  for (const item of state.entryReserveItems) pushUnique(item);
+  return merged;
+}
+
 async function fetchFeed(forceRefresh = false, { quiet = false } = {}) {
   if (state.loading) { if (forceRefresh) state.refreshPending = true; return; }
   if (partialFeedTimer) {
@@ -2201,7 +2294,7 @@ async function fetchFeed(forceRefresh = false, { quiet = false } = {}) {
       state.sources = data.sources;
       saveJsonStorage(STORAGE_SOURCES_CACHE, state.sources);
     }
-    state.items = Array.isArray(data.items) ? data.items : [];
+    state.items = applyReserveAndMergeFeed(data.items, Boolean(data.partial));
     syncSourceAvatars(state.items);
     state.errors = Array.isArray(data.errors) ? data.errors : [];
     updateFeedTimestamp(data.updatedAt);
@@ -2213,7 +2306,7 @@ async function fetchFeed(forceRefresh = false, { quiet = false } = {}) {
       partialFeedTimer = window.setTimeout(() => {
         partialFeedTimer = null;
         if (!state.loading && navigator.onLine) fetchFeed(false, { quiet: true });
-      }, 2200);
+      }, 1800);
     }
   } catch (error) {
     if (state.items.length) {
@@ -3008,17 +3101,25 @@ function startApp() {
   if (els.btnSortPriority && els.btnSortTime && els.btnTabProfile) {
     const sortControl = document.getElementById('sort-control') || els.btnSortPriority.closest('.segmented-control');
     const segThumb = sortControl ? sortControl.querySelector('.seg-thumb') : null;
+    const isMobileDock = () => window.innerWidth <= 767;
+    const visibleTabs = () => (isMobileDock() ? TABS : ['priority', 'time']);
 
     const updateTabVisual = (tab) => {
+      const segTab = !isMobileDock() && tab === 'profile' ? state.lastFeedTab : tab;
       if (sortControl) {
-        sortControl.dataset.tab = tab;
-        sortControl.dataset.sort = tab;
+        sortControl.dataset.tab = segTab;
+        sortControl.dataset.sort = segTab;
       }
       tabButtons.forEach((btn, idx) => {
-        const active = TABS[idx] === tab;
+        const active = TABS[idx] === segTab;
         btn?.classList.toggle('is-active', active);
         btn?.setAttribute('aria-selected', active ? 'true' : 'false');
       });
+      if (els.btnDesktopProfile) {
+        const isProf = tab === 'profile';
+        els.btnDesktopProfile.classList.toggle('is-active', isProf);
+        els.btnDesktopProfile.setAttribute('aria-pressed', isProf ? 'true' : 'false');
+      }
     };
 
     let tabRenderRaf = 0;
@@ -3064,6 +3165,10 @@ function startApp() {
     };
     state.setMainTab = setMainTab;
 
+    els.btnDesktopProfile?.addEventListener('click', () => {
+      setMainTab(state.activeTab === 'profile' ? (state.lastFeedTab || 'priority') : 'profile');
+    });
+
     updateTabVisual(state.activeTab);
 
     if (sortControl && segThumb) {
@@ -3074,21 +3179,23 @@ function startApp() {
       let stepOffset = 0;
       let currentOffset = 0;
       let moved = false;
+      let activeList = TABS;
       let previewTab = state.activeTab;
 
       sortControl.addEventListener('pointerdown', (e) => {
-        if (e.button !== 0 && e.pointerType === 'mouse') return;
+        if (e.pointerType === 'mouse') return;
+        activeList = visibleTabs();
         pointerActive = true;
         moved = false;
         const rect = sortControl.getBoundingClientRect();
-        stepOffset = Math.max(1, (rect.width - 8) / 3);
-        maxOffset = stepOffset * 2;
-        const idx = Math.max(0, TABS.indexOf(state.activeTab));
+        stepOffset = Math.max(1, (rect.width - 8) / activeList.length);
+        maxOffset = stepOffset * (activeList.length - 1);
+        const curTab = activeList.includes(state.activeTab) ? state.activeTab : activeList[0];
+        const idx = Math.max(0, activeList.indexOf(curTab));
         startOffset = idx * stepOffset;
         currentOffset = startOffset;
-        previewTab = state.activeTab;
+        previewTab = curTab;
         startX = e.clientX;
-        sortControl.classList.add('is-thumb-pressed');
         haptic(5);
         try { sortControl.setPointerCapture(e.pointerId); } catch { /* ignore */ }
       });
@@ -3103,8 +3210,8 @@ function startApp() {
         if (!moved) return;
         currentOffset = Math.max(0, Math.min(maxOffset, startOffset + dx));
         segThumb.style.transform = `translate3d(${currentOffset}px, 0, 0)`;
-        const nextIdx = Math.max(0, Math.min(2, Math.round(currentOffset / stepOffset)));
-        const nextPreview = TABS[nextIdx];
+        const nextIdx = Math.max(0, Math.min(activeList.length - 1, Math.round(currentOffset / stepOffset)));
+        const nextPreview = activeList[nextIdx];
         if (nextPreview !== previewTab) {
           previewTab = nextPreview;
           haptic(5);
@@ -3115,7 +3222,7 @@ function startApp() {
       const releaseSlider = (e) => {
         if (!pointerActive) return;
         pointerActive = false;
-        sortControl.classList.remove('is-thumb-pressed', 'is-dragging');
+        sortControl.classList.remove('is-dragging');
         segThumb.style.transform = '';
         try {
           if (sortControl.hasPointerCapture(e.pointerId)) {
@@ -3127,8 +3234,8 @@ function startApp() {
           setMainTab(previewTab);
         } else {
           const rect = sortControl.getBoundingClientRect();
-          const tapIdx = Math.max(0, Math.min(2, Math.floor((e.clientX - rect.left) / (rect.width / 3))));
-          setMainTab(TABS[tapIdx]);
+          const tapIdx = Math.max(0, Math.min(activeList.length - 1, Math.floor((e.clientX - rect.left) / (rect.width / activeList.length))));
+          setMainTab(activeList[tapIdx]);
         }
       };
 
@@ -3138,7 +3245,9 @@ function startApp() {
 
     tabButtons.forEach((btn, idx) => {
       btn?.addEventListener('click', (e) => {
-        if (e.detail === 0) setMainTab(TABS[idx]);
+        if (e.detail === 0 || isMobileDock() === false || !('PointerEvent' in window)) {
+          setMainTab(TABS[idx]);
+        }
       });
     });
 
@@ -3147,15 +3256,23 @@ function startApp() {
     let downAnchorY = lastScrollY;
     const topbarEl = document.querySelector('.topbar');
     const brandClusterEl = topbarEl?.querySelector('.brand-cluster');
+    const topbarActionsEl = topbarEl?.querySelector('.topbar-actions');
     const mainPaneEl = document.querySelector('.main-pane');
 
     const syncSortControlHost = () => {
       if (!sortControl || !brandClusterEl || !mainPaneEl) return;
-      if (window.innerWidth <= 767) {
+      if (isMobileDock()) {
         if (sortControl.parentElement !== mainPaneEl) mainPaneEl.appendChild(sortControl);
+        if (els.btnRefresh && topbarActionsEl && els.btnRefresh.parentElement !== topbarActionsEl) {
+          topbarActionsEl.appendChild(els.btnRefresh);
+        }
       } else {
         if (sortControl.parentElement !== brandClusterEl) brandClusterEl.appendChild(sortControl);
+        if (els.btnRefresh && els.btnRefresh.parentElement !== brandClusterEl) {
+          brandClusterEl.appendChild(els.btnRefresh);
+        }
       }
+      updateTabVisual(state.activeTab);
       if (state.activeTab !== 'profile' && state.items.length && getFeedColumnCount() !== lastFeedColumnCount) {
         renderFeed();
       }

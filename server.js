@@ -26,7 +26,9 @@ const SOURCES_FILE = process.env.SOURCES_PATH || path.join(__dirname, 'sources.j
 
 const SOURCE_CACHE_TTL_MS = 3 * 60 * 1000;
 const ARTICLE_CACHE_TTL_MS = 15 * 60 * 1000;
-const FETCH_TIMEOUT_MS = 7000;
+const FETCH_TIMEOUT_MS = 4000;
+const INITIAL_FEED_WAIT_MS = 1800;
+const MAX_FEED_EMPTY_WAIT_MS = 3600;
 const MAX_TEXT_BYTES = 4 * 1024 * 1024;
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const MAX_SOURCES_PER_REQUEST = 30;
@@ -51,8 +53,10 @@ const sourceCache = new Map();
 const articleCache = new Map();
 const imageCache = new Map();
 const deadImageHosts = new Map();
+const deadFeedHosts = new Map();
 const IMAGE_CACHE_TTL_MS = 20 * 60 * 1000;
 const DEAD_HOST_TTL_MS = 5 * 60 * 1000;
+const DEAD_FEED_HOST_TTL_MS = 3 * 60 * 1000;
 
 async function assertSafeRemoteUrl(rawUrl) {
   if (!isSafePublicUrl(rawUrl)) {
@@ -191,10 +195,28 @@ async function fetchSingleSource(source, forceRefresh = false) {
     }));
   }
 
-  const { buffer, contentType } = await safeFetch(source.url, {
-    maxBytes: MAX_TEXT_BYTES,
-    accept: 'application/rss+xml, application/atom+xml, application/xml, application/json, text/html;q=0.9, */*;q=0.8',
-  });
+  let host = '';
+  try { host = new URL(source.url).hostname.toLowerCase(); } catch {}
+  if (!forceRefresh && host) {
+    const deadUntil = deadFeedHosts.get(host);
+    if (deadUntil && Date.now() < deadUntil) {
+      throw new Error('Хост временно недоступен');
+    }
+  }
+
+  let fetched;
+  try {
+    fetched = await safeFetch(source.url, {
+      maxBytes: MAX_TEXT_BYTES,
+      accept: 'application/rss+xml, application/atom+xml, application/xml, application/json, text/html;q=0.9, */*;q=0.8',
+      timeoutMs: FETCH_TIMEOUT_MS,
+    });
+  } catch (err) {
+    if (host) deadFeedHosts.set(host, Date.now() + DEAD_FEED_HOST_TTL_MS);
+    throw err;
+  }
+  if (host) deadFeedHosts.delete(host);
+  const { buffer, contentType } = fetched;
   const text = decodeResponseText(buffer, contentType);
   let parsed;
   if (source.kind === 'telegram') {
@@ -273,14 +295,50 @@ function sanitizeClientSources(rawSources) {
 
 async function buildFeedForSources(sources, forceRefresh = false) {
   const active = sources.filter((s) => s.enabled !== false);
-  const settled = await Promise.allSettled(
-    active.map((src) => fetchSingleSource(src, forceRefresh))
-  );
+  if (forceRefresh) deadFeedHosts.clear();
+  if (active.length === 0) {
+    return { items: [], errors: [], updatedAt: Date.now() };
+  }
+
+  const settled = new Array(active.length).fill(null);
+  let doneCount = 0;
+  let itemCount = 0;
+
+  await new Promise((resolve) => {
+    let resolved = false;
+    const finish = () => {
+      if (resolved) return;
+      resolved = true;
+      clearTimeout(initialTimer);
+      clearTimeout(maxTimer);
+      resolve();
+    };
+    const initialTimer = setTimeout(() => {
+      if (itemCount > 0) finish();
+    }, INITIAL_FEED_WAIT_MS);
+    const maxTimer = setTimeout(finish, MAX_FEED_EMPTY_WAIT_MS);
+
+    active.forEach((src, idx) => {
+      fetchSingleSource(src, forceRefresh)
+        .then((items) => {
+          settled[idx] = { status: 'fulfilled', value: items };
+          itemCount += items.length;
+        })
+        .catch((err) => {
+          settled[idx] = { status: 'rejected', reason: err };
+        })
+        .finally(() => {
+          doneCount++;
+          if (doneCount >= active.length) finish();
+        });
+    });
+  });
 
   const allItems = [];
   const errors = [];
 
   settled.forEach((result, idx) => {
+    if (!result) return;
     const src = active[idx];
     if (result.status === 'fulfilled') {
       allItems.push(...result.value);
@@ -315,6 +373,7 @@ async function buildFeedForSources(sources, forceRefresh = false) {
   return {
     items: uniqueItems.slice(0, 250),
     errors,
+    partial: doneCount < active.length,
     updatedAt: Date.now(),
   };
 }

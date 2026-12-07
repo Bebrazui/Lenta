@@ -73,6 +73,13 @@
                 <line x1="10.5" y1="10.5" x2="13.5" y2="13.5" />
               </svg>
             </button>
+            <button type="button" class="pill-btn" id="btn-desktop-profile" aria-label="Профиль читателя" title="Профиль читателя">
+              <svg class="ico" viewBox="0 0 16 16" aria-hidden="true">
+                <circle cx="8" cy="5.2" r="2.6" />
+                <path d="M3 13.5c0-2.3 2.2-3.8 5-3.8s5 1.5 5 3.8" />
+              </svg>
+              <span>Профиль</span>
+            </button>
             <button type="button" class="pill-btn" id="btn-sources" aria-label="Настройки ленты" title="Настройки ленты">
               <svg class="ico" viewBox="0 0 16 16" aria-hidden="true">
                 <line x1="2.5" y1="4.5" x2="13.5" y2="4.5" />
@@ -165,54 +172,60 @@
               <div class="profile-stat-sub" id="stat-top-topic-sub">По вашим материалам</div>
             </div>
           </div>
-
-          <div class="panel-block profile-activity-block">
-            <div class="profile-block-head">
-              <div class="section-label">Активность за 7 дней</div>
-              <span class="profile-block-meta" id="stat-week-total">0 статей</span>
-            </div>
-            <div class="profile-activity-bars" id="profile-activity-bars"></div>
-          </div>
         </div>
 
-        <div class="profile-section">
-          <div class="profile-section-head">
-            <div class="settings-section-title">Увлечения</div>
-            <button type="button" class="mini-btn" id="btn-profile-topics-settings">Приоритет и источники</button>
-          </div>
-          <div class="panel-block">
-            <div class="profile-interests-chips" id="profile-interests-list"></div>
-            <div class="profile-top-sources" id="profile-top-sources"></div>
-          </div>
-        </div>
-
-        <div class="profile-section">
-          <div class="profile-section-head">
-            <div class="settings-section-title">Избранное</div>
-            <span class="profile-block-meta" id="profile-favorites-count">0</span>
-          </div>
-          <div class="panel-block">
-            <input
-              type="search"
-              id="profile-fav-search"
-              class="flat-input"
-              placeholder="Поиск по избранному"
-              autocomplete="off"
-              hidden
-            />
-            <div class="profile-favorites-list" id="profile-favorites-list"></div>
-          </div>
-        </div>
-
-        <div class="profile-section">
-          <div class="settings-section-title">Память устройства</div>
-          <div class="panel-block">
-            <div class="profile-storage-row">
-              <div class="profile-storage-info">
-                <div class="profile-storage-title">Локальный кэш</div>
-                <div class="profile-storage-meta" id="profile-cache-meta">Изображения и статьи кэшируются автоматически с ограничением объёма</div>
+        <div class="profile-desktop-grid">
+          <div class="profile-col">
+            <div class="panel-block profile-activity-block">
+              <div class="profile-block-head">
+                <div class="section-label">Активность за 7 дней</div>
+                <span class="profile-block-meta" id="stat-week-total">0 статей</span>
               </div>
-              <button type="button" class="mini-btn" id="btn-profile-clear-cache" hidden>Очистить кэш</button>
+              <div class="profile-activity-bars" id="profile-activity-bars"></div>
+            </div>
+
+            <div class="profile-section">
+              <div class="profile-section-head">
+                <div class="settings-section-title">Увлечения</div>
+                <button type="button" class="mini-btn" id="btn-profile-topics-settings">Приоритет и источники</button>
+              </div>
+              <div class="panel-block">
+                <div class="profile-interests-chips" id="profile-interests-list"></div>
+                <div class="profile-top-sources" id="profile-top-sources"></div>
+              </div>
+            </div>
+
+            <div class="profile-section">
+              <div class="settings-section-title">Память устройства</div>
+              <div class="panel-block">
+                <div class="profile-storage-row">
+                  <div class="profile-storage-info">
+                    <div class="profile-storage-title">Локальный кэш</div>
+                    <div class="profile-storage-meta" id="profile-cache-meta">Изображения и статьи кэшируются автоматически с ограничением объёма</div>
+                  </div>
+                  <button type="button" class="mini-btn" id="btn-profile-clear-cache" hidden>Очистить кэш</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="profile-col">
+            <div class="profile-section">
+              <div class="profile-section-head">
+                <div class="settings-section-title">Избранное</div>
+                <span class="profile-block-meta" id="profile-favorites-count">0</span>
+              </div>
+              <div class="panel-block">
+                <input
+                  type="search"
+                  id="profile-fav-search"
+                  class="flat-input"
+                  placeholder="Поиск по избранному"
+                  autocomplete="off"
+                  hidden
+                />
+                <div class="profile-favorites-list" id="profile-favorites-list"></div>
+              </div>
             </div>
           </div>
         </div>
