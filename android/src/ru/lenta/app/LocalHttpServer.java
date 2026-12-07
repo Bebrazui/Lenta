@@ -35,19 +35,30 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public final class LocalHttpServer {
     private static final long SOURCE_CACHE_TTL_MS = 3 * 60 * 1000L;
     private static final long DEAD_HOST_TTL_MS = 5 * 60 * 1000L;
+    private static final long DEAD_FEED_HOST_TTL_MS = 3 * 60 * 1000L;
+    private static final long INITIAL_FEED_WAIT_MS = 3200L;
+    private static final long MAX_FEED_EMPTY_WAIT_MS = 5200L;
+    private static final long MAX_IMAGE_CACHE_BYTES = 64L * 1024L * 1024L;
+    private static final int MAX_IMAGE_CACHE_FILES = 450;
+    private static final long MAX_ARTICLE_CACHE_BYTES = 16L * 1024L * 1024L;
+    private static final int MAX_ARTICLE_CACHE_FILES = 200;
     private static final String USER_AGENT = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36";
 
     private final Context context;
     private final ExecutorService serverPool = Executors.newCachedThreadPool();
-    private final ExecutorService fetchPool = Executors.newFixedThreadPool(8);
+    private final ExecutorService fetchPool = Executors.newFixedThreadPool(16);
     private final Map<String, CachedFeed> memoryFeedCache = new ConcurrentHashMap<>();
     private final Map<String, Long> deadImageHosts = new ConcurrentHashMap<>();
+    private final Map<String, Long> deadFeedHosts = new ConcurrentHashMap<>();
+    private final AtomicInteger cacheWriteCounter = new AtomicInteger(0);
+    private volatile long lastCacheTrimAt = 0L;
     private final File sourcesFile;
     private final File lastFeedFile;
     private final File imagesDir;
@@ -58,6 +69,7 @@ public final class LocalHttpServer {
     private final File otaConfigFile;
     private final File otaApkFile;
     private final Runnable apkInstallerCallback;
+    private final Runnable clearWebCacheCallback;
 
     private ServerSocket serverSocket;
     private volatile boolean running;
@@ -102,9 +114,10 @@ public final class LocalHttpServer {
         }
     }
 
-    public LocalHttpServer(Context context, Runnable apkInstallerCallback) {
+    public LocalHttpServer(Context context, Runnable apkInstallerCallback, Runnable clearWebCacheCallback) {
         this.context = context.getApplicationContext();
         this.apkInstallerCallback = apkInstallerCallback;
+        this.clearWebCacheCallback = clearWebCacheCallback;
         File filesDir = this.context.getFilesDir();
         File cacheDir = this.context.getCacheDir();
         this.sourcesFile = new File(filesDir, "sources.json");
@@ -122,6 +135,7 @@ public final class LocalHttpServer {
         this.otaWwwDir.mkdirs();
         cleanupStaleWebOta();
         loadCatalogFromAssets();
+        this.serverPool.execute(this::trimAllCaches);
     }
 
     private byte[] readBundledOrOtaAsset(String fileName) throws Exception {
@@ -348,16 +362,18 @@ public final class LocalHttpServer {
                 File cachedFile = new File(articlesDir, key + ".json");
                 if (cachedFile.exists()) {
                     try (FileInputStream fis = new FileInputStream(cachedFile)) {
+                        touchCacheFile(cachedFile);
                         byte[] bytes = readAllBytes(fis, 2 * 1024 * 1024);
                         sendJson(out, 200, new String(bytes, StandardCharsets.UTF_8));
                         return;
                     } catch (Exception ignored) {}
                 }
-                FetchResult res = httpFetch(targetUrl, 3 * 1024 * 1024, "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8", 6500);
+                FetchResult res = httpFetch(targetUrl, 3 * 1024 * 1024, "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8", 4500, 6500);
                 String html = FeedParser.decodeBytes(res.body, res.contentType);
                 JSONObject parsed = FeedParser.extractReadableArticle(html, res.finalUrl);
                 String json = parsed.toString();
                 writeFileQuiet(cachedFile, json.getBytes(StandardCharsets.UTF_8));
+                scheduleCacheTrimIfNeeded();
                 sendJson(out, 200, json);
                 return;
             }
@@ -377,6 +393,17 @@ public final class LocalHttpServer {
                 String origin = URI.create(targetUrl).getScheme() + "://" + URI.create(targetUrl).getAuthority();
                 String iconUrl = origin + "/favicon.ico";
                 serveCachedBinary(iconUrl, "image/png,image/x-icon,image/*;q=0.8", 2500, out);
+                return;
+            }
+
+            if ("GET".equals(method) && "/api/cache/stats".equals(path)) {
+                sendJson(out, 200, buildCacheStatsJson().toString());
+                return;
+            }
+
+            if ("POST".equals(method) && "/api/cache/clear".equals(path)) {
+                clearMediaCaches();
+                sendJson(out, 200, buildCacheStatsJson().toString());
                 return;
             }
 
@@ -429,9 +456,10 @@ public final class LocalHttpServer {
         if (binFile.exists() && typeFile.exists()) {
             try (FileInputStream fis = new FileInputStream(binFile);
                  FileInputStream tis = new FileInputStream(typeFile)) {
+                touchCacheFile(binFile);
                 byte[] buf = readAllBytes(fis, 6 * 1024 * 1024);
                 String ctype = new String(readAllBytes(tis, 256), StandardCharsets.UTF_8).trim();
-                sendBytes(out, 200, ctype.isEmpty() ? "image/jpeg" : ctype, buf, "public, max-age=86400");
+                sendBytes(out, 200, ctype.isEmpty() ? "image/jpeg" : ctype, buf, "no-store");
                 return;
             } catch (Exception ignored) {}
         }
@@ -446,7 +474,7 @@ public final class LocalHttpServer {
 
         FetchResult res;
         try {
-            res = httpFetch(targetUrl, 6 * 1024 * 1024, accept, timeoutMs);
+            res = httpFetch(targetUrl, 6 * 1024 * 1024, accept, timeoutMs, timeoutMs);
         } catch (Exception e) {
             if (!host.isEmpty()) {
                 deadImageHosts.put(host, System.currentTimeMillis() + DEAD_HOST_TTL_MS);
@@ -463,8 +491,9 @@ public final class LocalHttpServer {
         if (res.body.length <= 2 * 1024 * 1024) {
             writeFileQuiet(binFile, res.body);
             writeFileQuiet(typeFile, contentType.getBytes(StandardCharsets.UTF_8));
+            scheduleCacheTrimIfNeeded();
         }
-        sendBytes(out, 200, contentType, res.body, "public, max-age=86400");
+        sendBytes(out, 200, contentType, res.body, "no-store");
     }
 
     private synchronized JSONArray getConfiguredSources() {
@@ -518,29 +547,52 @@ public final class LocalHttpServer {
     }
 
     private JSONObject buildFeedForSources(List<JSONObject> active, boolean forceRefresh) throws Exception {
-        List<Future<List<JSONObject>>> futures = new ArrayList<>();
+        if (forceRefresh) {
+            deadFeedHosts.clear();
+        }
+        List<Future<List<JSONObject>>> futures = new ArrayList<>(active.size());
         for (JSONObject src : active) {
             futures.add(fetchPool.submit(() -> fetchSingleSource(src, forceRefresh)));
         }
 
+        long startedAt = System.currentTimeMillis();
+        long initialDeadline = startedAt + INITIAL_FEED_WAIT_MS;
+        long maxDeadline = startedAt + MAX_FEED_EMPTY_WAIT_MS;
+
+        boolean[] collected = new boolean[active.size()];
         List<JSONObject> allItems = new ArrayList<>();
         JSONArray errors = new JSONArray();
-        for (int i = 0; i < active.size(); i++) {
-            JSONObject src = active.get(i);
-            try {
-                allItems.addAll(futures.get(i).get());
-            } catch (Exception e) {
-                JSONObject err = new JSONObject();
-                err.put("sourceId", src.optString("id"));
-                err.put("sourceName", src.optString("name", src.optString("url")));
-                Throwable cause = e.getCause() != null ? e.getCause() : e;
-                err.put("message", cause.getMessage() != null ? cause.getMessage() : "Ошибка загрузки");
-                errors.put(err);
+        int doneCount = 0;
+
+        while (doneCount < active.size()) {
+            for (int i = 0; i < active.size(); i++) {
+                if (collected[i] || !futures.get(i).isDone()) continue;
+                collected[i] = true;
+                doneCount++;
+                JSONObject src = active.get(i);
+                try {
+                    allItems.addAll(futures.get(i).get());
+                } catch (Exception e) {
+                    JSONObject err = new JSONObject();
+                    err.put("sourceId", src.optString("id"));
+                    err.put("sourceName", src.optString("name", src.optString("url")));
+                    Throwable cause = e.getCause() != null ? e.getCause() : e;
+                    err.put("message", cause.getMessage() != null ? cause.getMessage() : "Ошибка загрузки");
+                    errors.put(err);
+                }
             }
+            if (doneCount >= active.size()) break;
+            long now = System.currentTimeMillis();
+            if ((now >= initialDeadline && !allItems.isEmpty()) || now >= maxDeadline) {
+                break;
+            }
+            try { Thread.sleep(35L); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); break; }
         }
 
+        boolean hasPending = doneCount < active.size();
+
         // Если сеть полностью недоступна и ничего не загрузилось — отдаём последний сохранённый фид с диска
-        if (allItems.isEmpty() && !active.isEmpty() && lastFeedFile.exists()) {
+        if (allItems.isEmpty() && !hasPending && !active.isEmpty() && lastFeedFile.exists()) {
             try (FileInputStream fis = new FileInputStream(lastFeedFile)) {
                 JSONObject saved = new JSONObject(new String(readAllBytes(fis, 4 * 1024 * 1024), StandardCharsets.UTF_8));
                 saved.put("offlineFallback", true);
@@ -548,6 +600,44 @@ public final class LocalHttpServer {
             } catch (Exception ignored) {}
         }
 
+        JSONObject result = assembleFeedResult(allItems, errors);
+        if (hasPending) {
+            result.put("partial", true);
+            List<JSONObject> activeSnapshot = new ArrayList<>(active);
+            serverPool.execute(() -> finishRemainingFeedFutures(activeSnapshot, futures));
+        } else if (result.optJSONArray("items") != null && result.optJSONArray("items").length() > 0) {
+            writeFileQuiet(lastFeedFile, result.toString().getBytes(StandardCharsets.UTF_8));
+        }
+        return result;
+    }
+
+    private void finishRemainingFeedFutures(List<JSONObject> active, List<Future<List<JSONObject>>> futures) {
+        List<JSONObject> allItems = new ArrayList<>();
+        JSONArray errors = new JSONArray();
+        for (int i = 0; i < active.size(); i++) {
+            JSONObject src = active.get(i);
+            try {
+                allItems.addAll(futures.get(i).get());
+            } catch (Exception e) {
+                try {
+                    JSONObject err = new JSONObject();
+                    err.put("sourceId", src.optString("id"));
+                    err.put("sourceName", src.optString("name", src.optString("url")));
+                    Throwable cause = e.getCause() != null ? e.getCause() : e;
+                    err.put("message", cause.getMessage() != null ? cause.getMessage() : "Ошибка загрузки");
+                    errors.put(err);
+                } catch (Exception ignored) {}
+            }
+        }
+        if (!allItems.isEmpty()) {
+            try {
+                JSONObject full = assembleFeedResult(allItems, errors);
+                writeFileQuiet(lastFeedFile, full.toString().getBytes(StandardCharsets.UTF_8));
+            } catch (Exception ignored) {}
+        }
+    }
+
+    private static JSONObject assembleFeedResult(List<JSONObject> allItems, JSONArray errors) throws Exception {
         Collections.sort(allItems, (a, b) -> Long.compare(b.optLong("publishedAt", 0L), a.optLong("publishedAt", 0L)));
 
         Set<String> seen = new HashSet<>();
@@ -565,10 +655,6 @@ public final class LocalHttpServer {
         result.put("items", uniqueItems);
         result.put("errors", errors);
         result.put("updatedAt", System.currentTimeMillis());
-
-        if (uniqueItems.length() > 0) {
-            writeFileQuiet(lastFeedFile, result.toString().getBytes(StandardCharsets.UTF_8));
-        }
         return result;
     }
 
@@ -601,7 +687,24 @@ public final class LocalHttpServer {
             return cloneWithSourceMeta(cached.items, source);
         }
 
-        FetchResult res = httpFetch(url, 3 * 1024 * 1024, "application/rss+xml, application/atom+xml, application/xml, application/json, text/html;q=0.9, */*;q=0.8", 6500);
+        String host = "";
+        try { host = URI.create(url).getHost().toLowerCase(Locale.ROOT); } catch (Exception ignored) {}
+        if (!forceRefresh && !host.isEmpty()) {
+            Long deadUntil = deadFeedHosts.get(host);
+            if (deadUntil != null && System.currentTimeMillis() < deadUntil) {
+                throw new Exception("Хост временно недоступен");
+            }
+        }
+
+        FetchResult res;
+        try {
+            res = httpFetch(url, 3 * 1024 * 1024, "application/rss+xml, application/atom+xml, application/xml, application/json, text/html;q=0.9, */*;q=0.8", 3500, 4800);
+        } catch (Exception e) {
+            if (!host.isEmpty()) {
+                deadFeedHosts.put(host, System.currentTimeMillis() + DEAD_FEED_HOST_TTL_MS);
+            }
+            throw e;
+        }
         String text = FeedParser.decodeBytes(res.body, res.contentType);
         List<JSONObject> parsed;
         if ("telegram".equals(kind)) {
@@ -611,6 +714,7 @@ public final class LocalHttpServer {
         } else {
             parsed = FeedParser.parseRssOrAtom(text, source);
         }
+        if (!host.isEmpty()) deadFeedHosts.remove(host);
         memoryFeedCache.put(cacheKey, new CachedFeed(System.currentTimeMillis(), parsed));
         return cloneWithSourceMeta(parsed, source);
     }
@@ -633,12 +737,16 @@ public final class LocalHttpServer {
     }
 
     private FetchResult httpFetch(String rawUrl, int maxBytes, String accept, int timeoutMs) throws Exception {
+        return httpFetch(rawUrl, maxBytes, accept, timeoutMs, timeoutMs);
+    }
+
+    private FetchResult httpFetch(String rawUrl, int maxBytes, String accept, int connectTimeoutMs, int readTimeoutMs) throws Exception {
         String current = rawUrl;
         for (int i = 0; i < 4; i++) {
             HttpURLConnection conn = (HttpURLConnection) URI.create(current).toURL().openConnection();
             conn.setInstanceFollowRedirects(false);
-            conn.setConnectTimeout(timeoutMs);
-            conn.setReadTimeout(timeoutMs);
+            conn.setConnectTimeout(connectTimeoutMs);
+            conn.setReadTimeout(readTimeoutMs);
             conn.setRequestProperty("User-Agent", USER_AGENT);
             conn.setRequestProperty("Accept", accept);
             conn.setRequestProperty("Accept-Language", "ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7");
@@ -740,7 +848,125 @@ public final class LocalHttpServer {
                 cfg.put("webVersion", builtinWeb);
                 writeFileQuiet(otaConfigFile, cfg.toString(2).getBytes(StandardCharsets.UTF_8));
             }
+            if (otaApkFile.exists()) {
+                PackageInfo pi = context.getPackageManager().getPackageInfo(context.getPackageName(), 0);
+                if (pi != null && pi.lastUpdateTime > otaApkFile.lastModified()) {
+                    otaApkFile.delete();
+                }
+            }
         } catch (Exception ignored) {}
+    }
+
+    private static void touchCacheFile(File file) {
+        long now = System.currentTimeMillis();
+        if (now - file.lastModified() > 60L * 60L * 1000L) {
+            file.setLastModified(now);
+        }
+    }
+
+    private void scheduleCacheTrimIfNeeded() {
+        int count = cacheWriteCounter.incrementAndGet();
+        long now = System.currentTimeMillis();
+        if (count >= 16 || now - lastCacheTrimAt > 30_000L) {
+            cacheWriteCounter.set(0);
+            lastCacheTrimAt = now;
+            serverPool.execute(this::trimAllCaches);
+        }
+    }
+
+    private synchronized void trimAllCaches() {
+        trimDirToLimit(imagesDir, MAX_IMAGE_CACHE_BYTES, MAX_IMAGE_CACHE_FILES, true);
+        trimDirToLimit(articlesDir, MAX_ARTICLE_CACHE_BYTES, MAX_ARTICLE_CACHE_FILES, false);
+    }
+
+    private static void trimDirToLimit(File dir, long maxBytes, int maxFiles, boolean imagePairs) {
+        if (dir == null || !dir.exists()) return;
+        File[] raw = dir.listFiles();
+        if (raw == null || raw.length == 0) return;
+
+        List<File> primary = new ArrayList<>();
+        long totalBytes = 0L;
+        for (File f : raw) {
+            if (!f.isFile()) continue;
+            totalBytes += f.length();
+            if (imagePairs) {
+                String n = f.getName();
+                if (n.endsWith(".bin")) {
+                    primary.add(f);
+                } else if (n.endsWith(".type")) {
+                    File bin = new File(dir, n.substring(0, n.length() - 5) + ".bin");
+                    if (!bin.exists()) {
+                        totalBytes -= f.length();
+                        f.delete();
+                    }
+                }
+            } else {
+                primary.add(f);
+            }
+        }
+
+        if (totalBytes <= maxBytes && primary.size() <= maxFiles) return;
+        Collections.sort(primary, Comparator.comparingLong(File::lastModified));
+        int remaining = primary.size();
+        for (File f : primary) {
+            if (totalBytes <= maxBytes && remaining <= maxFiles) break;
+            long len = f.length();
+            if (f.delete()) {
+                totalBytes -= len;
+                remaining--;
+            }
+            if (imagePairs) {
+                String n = f.getName();
+                File typeFile = new File(dir, n.substring(0, n.length() - 4) + ".type");
+                if (typeFile.exists()) {
+                    long tLen = typeFile.length();
+                    if (typeFile.delete()) totalBytes -= tLen;
+                }
+            }
+        }
+    }
+
+    private static long[] measureDirStats(File dir, String suffixFilter) {
+        long bytes = 0L;
+        long count = 0L;
+        if (dir != null && dir.exists()) {
+            File[] files = dir.listFiles();
+            if (files != null) {
+                for (File f : files) {
+                    if (!f.isFile()) continue;
+                    bytes += f.length();
+                    if (suffixFilter == null || f.getName().endsWith(suffixFilter)) {
+                        count++;
+                    }
+                }
+            }
+        }
+        return new long[] { bytes, count };
+    }
+
+    private JSONObject buildCacheStatsJson() throws Exception {
+        long[] img = measureDirStats(imagesDir, ".bin");
+        long[] art = measureDirStats(articlesDir, ".json");
+        JSONObject out = new JSONObject();
+        out.put("imagesBytes", img[0]);
+        out.put("imageCount", img[1]);
+        out.put("articlesBytes", art[0]);
+        out.put("articleCount", art[1]);
+        out.put("maxImageMb", MAX_IMAGE_CACHE_BYTES / (1024L * 1024L));
+        out.put("maxArticleMb", MAX_ARTICLE_CACHE_BYTES / (1024L * 1024L));
+        return out;
+    }
+
+    private synchronized void clearMediaCaches() {
+        deleteDirRecursive(imagesDir);
+        deleteDirRecursive(articlesDir);
+        imagesDir.mkdirs();
+        articlesDir.mkdirs();
+        deadImageHosts.clear();
+        deadFeedHosts.clear();
+        if (clearWebCacheCallback != null) {
+            clearWebCacheCallback.run();
+        }
     }
 
     private static String validateOtaUrl(String raw) throws Exception {

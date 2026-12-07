@@ -9,6 +9,7 @@ const STORAGE_FEED_CACHE = 'news_feed_cache_v1';
 const STORAGE_CATALOG_CACHE = 'news_catalog_cache_v1';
 const STORAGE_SOURCES_CACHE = 'news_sources_cache_v1';
 const STORAGE_OTA_AUTO = 'news_ota_auto_v1';
+const STORAGE_PROFILE = 'news_profile_v1';
 const AUTO_REFRESH_MS = 5 * 60 * 1000;
 
 const state = {
@@ -17,8 +18,11 @@ const state = {
   errors: [],
   updatedAt: 0,
   activeFilter: 'all',
+  activeTab: 'priority',
+  lastFeedTab: 'priority',
   searchQuery: '',
   historyQuery: '',
+  favQuery: '',
   loading: false,
   sourcesDirty: false,
   settingsSubscreen: null,
@@ -26,6 +30,7 @@ const state = {
   otaAutoUpdate: localStorage.getItem(STORAGE_OTA_AUTO) !== '0',
   pendingAutoOtaReload: false,
   savedScrollY: 0,
+  profile: loadJsonStorage(STORAGE_PROFILE, { name: 'Читатель' }),
   bookmarks: loadJsonStorage(STORAGE_BOOKMARKS, []),
   readIds: new Set(loadJsonStorage(STORAGE_READ, [])),
   history: loadJsonStorage(STORAGE_HISTORY, []),
@@ -105,6 +110,33 @@ const els = {
   btnOtaReload: document.getElementById('btn-ota-reload'),
   btnOtaInstallApk: document.getElementById('btn-ota-install-apk'),
   otaFeedback: document.getElementById('ota-feedback'),
+  feedContainer: document.getElementById('feed-container'),
+  profileView: document.getElementById('profile-view'),
+  btnTabProfile: document.getElementById('btn-tab-profile'),
+  profileAvatar: document.getElementById('profile-avatar'),
+  profileNameRow: document.getElementById('profile-name-row'),
+  profileName: document.getElementById('profile-name'),
+  btnProfileEditName: document.getElementById('btn-profile-edit-name'),
+  profileNameForm: document.getElementById('profile-name-form'),
+  profileNameInput: document.getElementById('profile-name-input'),
+  profileSubtitle: document.getElementById('profile-subtitle'),
+  statReadTotal: document.getElementById('stat-read-total'),
+  statReadToday: document.getElementById('stat-read-today'),
+  statBookmarksTotal: document.getElementById('stat-bookmarks-total'),
+  statStreakDays: document.getElementById('stat-streak-days'),
+  statActiveDays: document.getElementById('stat-active-days'),
+  statReadingTime: document.getElementById('stat-reading-time'),
+  statTopTopicSub: document.getElementById('stat-top-topic-sub'),
+  statWeekTotal: document.getElementById('stat-week-total'),
+  profileActivityBars: document.getElementById('profile-activity-bars'),
+  btnProfileTopicsSettings: document.getElementById('btn-profile-topics-settings'),
+  profileInterestsList: document.getElementById('profile-interests-list'),
+  profileTopSources: document.getElementById('profile-top-sources'),
+  profileFavoritesCount: document.getElementById('profile-favorites-count'),
+  profileFavSearch: document.getElementById('profile-fav-search'),
+  profileFavoritesList: document.getElementById('profile-favorites-list'),
+  profileCacheMeta: document.getElementById('profile-cache-meta'),
+  btnProfileClearCache: document.getElementById('btn-profile-clear-cache'),
 };
 
 function loadJsonStorage(key, fallback) {
@@ -281,8 +313,27 @@ function toggleBookmark(item) {
   if (idx >= 0) {
     state.bookmarks.splice(idx, 1);
   } else {
-    state.bookmarks.unshift(item);
+    state.bookmarks.unshift({
+      ...item,
+      sourceAvatar: item.sourceAvatar || state.sourceAvatars.get(item.sourceId) || '',
+    });
   }
+  saveJsonStorage(STORAGE_BOOKMARKS, state.bookmarks);
+  if (state.activeTab === 'profile') renderProfileView();
+}
+
+function syncFullArticleToBookmark(item) {
+  if (!item || !item.id) return;
+  const idx = state.bookmarks.findIndex((b) => b.id === item.id);
+  if (idx < 0) return;
+  state.bookmarks[idx] = {
+    ...state.bookmarks[idx],
+    paragraphs: item.paragraphs || state.bookmarks[idx].paragraphs || [],
+    images: item.images || state.bookmarks[idx].images || [],
+    authorAvatar: item.authorAvatar || state.bookmarks[idx].authorAvatar || '',
+    sourceAvatar: item.sourceAvatar || state.bookmarks[idx].sourceAvatar || state.sourceAvatars.get(item.sourceId) || '',
+    _fullLoaded: true,
+  };
   saveJsonStorage(STORAGE_BOOKMARKS, state.bookmarks);
 }
 
@@ -352,6 +403,7 @@ function recordHistory(item, extraArticle = null) {
   state.history.unshift(cachedEntry);
   state.history = state.history.slice(0, 500);
   saveJsonStorage(STORAGE_HISTORY, state.history);
+  if (state.activeTab === 'profile') renderProfileView();
 }
 
 function clearHistory() {
@@ -362,6 +414,7 @@ function clearHistory() {
   saveJsonStorage(STORAGE_READ, []);
   renderHistoryList();
   renderFeed();
+  if (state.activeTab === 'profile') renderProfileView();
 }
 
 function formatHistoryDateTime(timestamp) {
@@ -1004,6 +1057,7 @@ async function loadFullArticleIntoReader(item) {
       item.images = Array.from(new Set([...(item.images || []), ...data.images]));
     }
     recordHistory(item, data);
+    syncFullArticleToBookmark(item);
     if (state.currentArticle && state.currentArticle.id === item.id && !els.readerSheet.hidden) {
       renderReaderMeta(item, state.currentFromHistory);
       renderReaderContent(item, data, 0, { loadingFull: false });
@@ -1446,6 +1500,9 @@ function closeSheets({ fromPopState = false, immediate = false } = {}) {
       state.sourcesDirty = false;
       fetchFeed(true);
     }
+    if (state.activeTab === 'profile') {
+      renderProfileView();
+    }
     if (state.pendingAutoOtaReload) {
       state.pendingAutoOtaReload = false;
       location.reload();
@@ -1667,6 +1724,9 @@ function bindEvents() {
   els.btnSearchToggle?.addEventListener('click', (e) => {
     e.preventDefault();
     if (!els.searchBar || !els.searchInput) return;
+    if (state.activeTab === 'profile' && typeof state.setMainTab === 'function') {
+      state.setMainTab(state.lastFeedTab || 'priority');
+    }
     const nextHidden = !els.searchBar.hidden;
     els.searchBar.hidden = nextHidden;
     if (!nextHidden) {
@@ -1737,6 +1797,10 @@ window.__lentaHandleBack = () => {
     if (els.searchInput) els.searchInput.value = '';
     els.searchBar.hidden = true;
     if (hadQuery) renderFeed({ animate: true });
+    return true;
+  }
+  if (state.activeTab === 'profile' && typeof state.setMainTab === 'function') {
+    state.setMainTab(state.lastFeedTab || 'priority');
     return true;
   }
   return false;
@@ -2002,54 +2066,73 @@ function renderSourcesList() {
     els.sourcesList.appendChild(row);
   }
 }
-async function fetchFeed(forceRefresh = false) {
+let partialFeedTimer = null;
+
+async function loadCatalogIfNeeded() {
+  if (state.topics.length > 0) return;
+  const response = await fetch('/api/catalog');
+  if (!response.ok) throw new Error('Не удалось загрузить каталог тем');
+  const catalog = await response.json();
+  state.topics = Array.isArray(catalog.topics) ? catalog.topics : [];
+  state.catalog = Array.isArray(catalog.sources) ? catalog.sources : [];
+  saveJsonStorage(STORAGE_CATALOG_CACHE, { topics: state.topics, sources: state.catalog });
+  state.preferences = normalizePreferences(state.preferences || createDefaultPreferences());
+  if (!state.preferences.configured && state.preferences.selectedTopics.length === 0) {
+    state.preferences = normalizePreferences({
+      ...state.preferences,
+      selectedTopics: state.topics.map((topic) => topic.id),
+    });
+    savePreferences();
+  }
+  renderTopicSelect();
+}
+
+async function fetchFeed(forceRefresh = false, { quiet = false } = {}) {
   if (state.loading) { if (forceRefresh) state.refreshPending = true; return; }
+  if (partialFeedTimer) {
+    clearTimeout(partialFeedTimer);
+    partialFeedTimer = null;
+  }
   state.loading = true;
-  els.btnRefresh?.classList.add('is-spinning');
-  if (state.items.length === 0) renderSkeletons();
+  if (!quiet) els.btnRefresh?.classList.add('is-spinning');
+  if (!quiet && state.items.length === 0) renderSkeletons();
   try {
-    if (state.topics.length === 0) {
-      const response = await fetch('/api/catalog');
-      if (!response.ok) throw new Error('Не удалось загрузить каталог тем');
-      const catalog = await response.json();
-      state.topics = Array.isArray(catalog.topics) ? catalog.topics : [];
-      state.catalog = Array.isArray(catalog.sources) ? catalog.sources : [];
-      saveJsonStorage(STORAGE_CATALOG_CACHE, { topics: state.topics, sources: state.catalog });
-      state.preferences = normalizePreferences(state.preferences || createDefaultPreferences());
-      if (!state.preferences.configured && state.preferences.selectedTopics.length === 0) {
-        state.preferences = normalizePreferences({
-          ...state.preferences,
-          selectedTopics: state.topics.map((topic) => topic.id),
-        });
-        savePreferences();
-      }
-      renderTopicSelect();
-    }
-    const sourceResponse = await fetch('/api/sources');
-    if (!sourceResponse.ok) throw new Error('Не удалось загрузить источники');
-    const sourceData = await sourceResponse.json();
-    state.sources = Array.isArray(sourceData.sources) ? sourceData.sources : [];
-    saveJsonStorage(STORAGE_SOURCES_CACHE, state.sources);
-    renderSourcesList();
-    renderSidebar();
+    const catalogPromise = loadCatalogIfNeeded().catch(() => {});
     const params = new URLSearchParams();
-    params.set('topics', state.preferences.selectedTopics.join(','));
+    if (state.topics.length > 0) {
+      params.set('topics', state.preferences.selectedTopics.join(','));
+    }
     if (forceRefresh) params.set('refresh', '1');
-    const response = await fetch('/api/feed?' + params.toString());
+    const queryStr = params.toString();
+    const feedPromise = fetch('/api/feed' + (queryStr ? '?' + queryStr : ''));
+
+    const [, response] = await Promise.all([catalogPromise, feedPromise]);
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || 'Не удалось загрузить ленту');
+    if (Array.isArray(data.sources)) {
+      state.sources = data.sources;
+      saveJsonStorage(STORAGE_SOURCES_CACHE, state.sources);
+    }
     state.items = Array.isArray(data.items) ? data.items : [];
     syncSourceAvatars(state.items);
     state.errors = Array.isArray(data.errors) ? data.errors : [];
     updateFeedTimestamp(data.updatedAt);
     persistFeedCache();
     renderErrors(); renderFilterStrip(); renderFeed(); renderSourcesList(); renderPriorityList(); renderSidebar();
+    if (state.activeTab === 'profile') renderProfileView();
+
+    if (data.partial && !quiet) {
+      partialFeedTimer = window.setTimeout(() => {
+        partialFeedTimer = null;
+        if (!state.loading && navigator.onLine) fetchFeed(false, { quiet: true });
+      }, 2200);
+    }
   } catch (error) {
     if (state.items.length) {
       renderFeed();
       els.errorsBanner.hidden = false;
       els.errorsBanner.textContent = navigator.onLine ? 'Не удалось обновить ленту. Показаны сохранённые новости.' : 'Нет подключения. Показаны сохранённые новости.';
-    } else {
+    } else if (!quiet) {
       els.feedList.replaceChildren();
       const box = document.createElement('div');
       box.className = 'state-box';
@@ -2058,7 +2141,7 @@ async function fetchFeed(forceRefresh = false) {
     }
   } finally {
     state.loading = false;
-    els.btnRefresh.classList.remove('is-spinning');
+    els.btnRefresh?.classList.remove('is-spinning');
     if (state.refreshPending) {
       state.refreshPending = false;
       fetchFeed(true);
@@ -2191,7 +2274,7 @@ function showSettingsScreen(subId = null, { animate = true, direction = 1 } = {}
     els.sourcesTitle.textContent = isSub ? SETTINGS_SUBSCREENS[subId] : 'Настройки';
   }
   if (els.btnSourcesBackLabel) {
-    els.btnSourcesBackLabel.textContent = isSub ? 'Настройки' : 'Лента';
+    els.btnSourcesBackLabel.textContent = isSub ? 'Настройки' : (state.activeTab === 'profile' ? 'Профиль' : 'Лента');
   }
   if (!isSub) {
     updateSettingsMenuCounts();
@@ -2281,19 +2364,21 @@ function bindSettingsTabs() {
   });
 }
 
-function openSourcesSheet() {
+function openSourcesSheet(initialSub = null) {
+  const sub = typeof initialSub === 'string' && SETTINGS_SUBSCREENS[initialSub] ? initialSub : null;
   state.savedScrollY = window.scrollY;
   els.sourceFeedback.hidden = true;
   renderPriorityList();
   renderSourcesList();
   renderHistoryList();
-  showSettingsScreen(null, { animate: false });
+  showSettingsScreen(sub, { animate: false });
   els.sourcesSheet.style.transform = '';
   els.sourcesSheet.hidden = false;
   if (els.sourcesScroll) els.sourcesScroll.scrollTop = 0;
   document.body.style.overflow = 'hidden';
   animateSheetHorizontal(els.sourcesSheet, '100%', '0px', 270);
   if (history.state?.sheet !== 'sources') history.pushState({ sheet: 'sources' }, '');
+  if (sub && history.state?.sub !== sub) history.pushState({ sheet: 'sources', sub }, '');
 }
 function showOtaFeedback(message, isError = false) {
   if (!els.otaFeedback) return;
@@ -2370,7 +2455,9 @@ async function initOtaUpdater() {
       applyOtaStatusUi(status);
     }
   } catch { /* ignore */ }
-  await runAutoOtaCheck({ minIntervalMs: 60 * 1000, allowImmediateReload: true });
+  window.setTimeout(() => {
+    runAutoOtaCheck({ minIntervalMs: 60 * 1000, allowImmediateReload: window.scrollY < 40 && state.activeTab !== 'profile' });
+  }, 2500);
 }
 
 function bindOtaEvents() {
@@ -2456,6 +2543,356 @@ function bindOtaEvents() {
   });
 }
 
+function localDayKey(timestamp) {
+  const d = new Date(timestamp);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function estimateArticleMinutes(entry) {
+  const parts = [];
+  if (entry.title) parts.push(entry.title);
+  if (entry.summary) parts.push(entry.summary);
+  if (Array.isArray(entry.paragraphs)) {
+    for (const p of entry.paragraphs) {
+      if (p && !String(p).startsWith('![')) parts.push(p);
+    }
+  }
+  const words = parts.join(' ').trim().split(/\s+/).filter(Boolean).length;
+  return Math.max(1, Math.round(words / 180));
+}
+
+function formatReadingTime(totalMinutes) {
+  if (totalMinutes < 60) return `${totalMinutes} мин`;
+  const h = Math.floor(totalMinutes / 60);
+  const m = totalMinutes % 60;
+  return m ? `${h} ч ${m} м` : `${h} ч`;
+}
+
+function formatBytesMb(bytes) {
+  const mb = (Number(bytes) || 0) / (1024 * 1024);
+  return mb < 0.1 && bytes > 0 ? '<0.1 МБ' : `${mb.toFixed(1)} МБ`;
+}
+
+function computeProfileStats() {
+  const history = Array.isArray(state.history) ? state.history : [];
+  const todayKey = localDayKey(Date.now());
+  const dayCounts = new Map();
+  const topicCounts = new Map();
+  const sourceCounts = new Map();
+  let totalMinutes = 0;
+
+  for (const entry of history) {
+    if (!entry) continue;
+    totalMinutes += estimateArticleMinutes(entry);
+    if (entry.viewedAt) {
+      const key = localDayKey(entry.viewedAt);
+      dayCounts.set(key, (dayCounts.get(key) || 0) + 1);
+    }
+    const topicId = entry.topic || '';
+    if (topicId) topicCounts.set(topicId, (topicCounts.get(topicId) || 0) + 1);
+    const srcName = entry.sourceName || entry.sourceId || '';
+    if (srcName) sourceCounts.set(srcName, (sourceCounts.get(srcName) || 0) + 1);
+  }
+
+  let streakDays = 0;
+  const cursor = new Date();
+  if (!dayCounts.has(todayKey)) cursor.setDate(cursor.getDate() - 1);
+  while (dayCounts.has(localDayKey(cursor.getTime()))) {
+    streakDays++;
+    cursor.setDate(cursor.getDate() - 1);
+  }
+
+  const dayNames = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
+  const last7Days = [];
+  let weekTotal = 0;
+  for (let offset = 6; offset >= 0; offset--) {
+    const d = new Date();
+    d.setDate(d.getDate() - offset);
+    const key = localDayKey(d.getTime());
+    const count = dayCounts.get(key) || 0;
+    weekTotal += count;
+    last7Days.push({
+      label: dayNames[d.getDay()],
+      count,
+      isToday: offset === 0,
+    });
+  }
+
+  const topSources = Array.from(sourceCounts.entries())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 3);
+
+  let topTopicId = '';
+  let topTopicCount = 0;
+  for (const [id, count] of topicCounts.entries()) {
+    if (count > topTopicCount) {
+      topTopicCount = count;
+      topTopicId = id;
+    }
+  }
+
+  return {
+    readTotal: history.length,
+    readToday: dayCounts.get(todayKey) || 0,
+    activeDays: dayCounts.size,
+    streakDays,
+    totalMinutes,
+    weekTotal,
+    last7Days,
+    topicCounts,
+    topSources,
+    topTopicId,
+  };
+}
+
+function renderProfileHero(stats) {
+  const rawName = (state.profile?.name || '').trim() || 'Читатель';
+  if (els.profileName) els.profileName.textContent = rawName;
+  if (els.profileAvatar) els.profileAvatar.textContent = rawName.charAt(0).toUpperCase();
+  if (els.profileSubtitle) {
+    const rank = stats.readTotal >= 100
+      ? 'Постоянный читатель'
+      : stats.readTotal >= 25
+        ? 'Активный читатель'
+        : stats.readTotal > 0
+          ? 'Начинающий читатель'
+          : 'Персональный профиль';
+    const enabledSources = state.sources.filter((s) => s.enabled !== false).length;
+    els.profileSubtitle.textContent = `${rank} · ${state.preferences.selectedTopics.length} тем · ${enabledSources} источников`;
+  }
+}
+
+function renderProfileStats(stats) {
+  if (els.statReadTotal) els.statReadTotal.textContent = String(stats.readTotal);
+  if (els.statReadToday) els.statReadToday.textContent = `Сегодня: ${stats.readToday}`;
+  if (els.statBookmarksTotal) els.statBookmarksTotal.textContent = String(state.bookmarks.length);
+  if (els.statStreakDays) els.statStreakDays.textContent = String(stats.streakDays);
+  if (els.statActiveDays) els.statActiveDays.textContent = `Активных дней: ${stats.activeDays}`;
+  if (els.statReadingTime) els.statReadingTime.textContent = formatReadingTime(stats.totalMinutes);
+  if (els.statTopTopicSub) {
+    els.statTopTopicSub.textContent = stats.topTopicId ? `Чаще: ${topicLabel(stats.topTopicId)}` : 'Локальный подсчёт';
+  }
+  if (els.statWeekTotal) els.statWeekTotal.textContent = `${stats.weekTotal} за неделю`;
+
+  if (els.profileActivityBars) {
+    els.profileActivityBars.replaceChildren();
+    const maxCount = Math.max(1, ...stats.last7Days.map((d) => d.count));
+    for (const day of stats.last7Days) {
+      const col = document.createElement('div');
+      col.className = 'profile-bar-col' + (day.isToday ? ' is-today' : '');
+      const countEl = document.createElement('span');
+      countEl.className = 'profile-bar-count';
+      countEl.textContent = day.count > 0 ? String(day.count) : '';
+      const track = document.createElement('div');
+      track.className = 'profile-bar-track';
+      const fill = document.createElement('div');
+      fill.className = 'profile-bar-fill';
+      fill.style.height = day.count > 0 ? `${Math.max(12, Math.round((day.count / maxCount) * 100))}%` : '4%';
+      track.appendChild(fill);
+      const labelEl = document.createElement('span');
+      labelEl.className = 'profile-bar-day';
+      labelEl.textContent = day.label;
+      col.append(countEl, track, labelEl);
+      els.profileActivityBars.appendChild(col);
+    }
+  }
+}
+
+function renderProfileInterests(stats) {
+  if (els.profileInterestsList) {
+    els.profileInterestsList.replaceChildren();
+    const selected = new Set(state.preferences.selectedTopics);
+    for (const id of state.preferences.topicOrder) {
+      const topic = state.topics.find((t) => t.id === id);
+      if (!topic) continue;
+      const isSelected = selected.has(id);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'profile-interest-chip' + (isSelected ? ' is-active' : '');
+      btn.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
+      const label = document.createElement('span');
+      label.textContent = topic.label;
+      btn.appendChild(label);
+      const count = stats.topicCounts.get(id) || 0;
+      if (count > 0) {
+        const countEl = document.createElement('span');
+        countEl.className = 'profile-interest-count';
+        countEl.textContent = String(count);
+        btn.appendChild(countEl);
+      }
+      btn.addEventListener('click', () => {
+        haptic(8);
+        const next = new Set(state.preferences.selectedTopics);
+        if (next.has(id)) next.delete(id);
+        else next.add(id);
+        state.preferences.selectedTopics = state.preferences.topicOrder.filter((tId) => next.has(tId));
+        state.preferences.configured = true;
+        savePreferences();
+        state.sourcesDirty = true;
+        renderPriorityList();
+        renderSidebar();
+        renderFilterStrip();
+        renderProfileView();
+      });
+      els.profileInterestsList.appendChild(btn);
+    }
+  }
+
+  if (els.profileTopSources) {
+    els.profileTopSources.replaceChildren();
+    for (const [sourceName, count] of stats.topSources) {
+      const row = document.createElement('div');
+      row.className = 'profile-top-source-row';
+      const nameEl = document.createElement('span');
+      nameEl.textContent = sourceName;
+      const countEl = document.createElement('span');
+      countEl.className = 'profile-block-meta';
+      countEl.textContent = `${count} просм.`;
+      row.append(nameEl, countEl);
+      els.profileTopSources.appendChild(row);
+    }
+  }
+}
+
+function renderProfileFavorites() {
+  if (!els.profileFavoritesList) return;
+  if (els.profileFavoritesCount) {
+    els.profileFavoritesCount.textContent = String(state.bookmarks.length);
+  }
+  if (els.profileFavSearch) {
+    els.profileFavSearch.hidden = state.bookmarks.length < 4;
+    if (state.bookmarks.length < 4 && state.favQuery) {
+      state.favQuery = '';
+      els.profileFavSearch.value = '';
+    }
+  }
+
+  els.profileFavoritesList.replaceChildren();
+  const q = state.favQuery.trim().toLowerCase();
+  const list = q
+    ? state.bookmarks.filter((b) =>
+        `${b.title || ''} ${b.summary || ''} ${b.sourceName || ''}`.toLowerCase().includes(q)
+      )
+    : state.bookmarks;
+
+  if (list.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'history-empty';
+    empty.textContent = q
+      ? 'По запросу в избранном ничего не найдено.'
+      : 'Сохраняйте статьи закладкой — они будут открываться здесь без интернета.';
+    els.profileFavoritesList.appendChild(empty);
+    return;
+  }
+
+  for (const bm of list) {
+    const row = document.createElement('div');
+    row.className = 'profile-fav-row';
+
+    const openBtn = document.createElement('button');
+    openBtn.type = 'button';
+    openBtn.className = 'profile-fav-open';
+    const titleEl = document.createElement('div');
+    titleEl.className = 'profile-fav-title';
+    titleEl.textContent = bm.title || 'Без заголовка';
+    const metaEl = document.createElement('div');
+    metaEl.className = 'profile-fav-meta';
+    const dateText = bm.publishedAt ? formatRelativeTime(bm.publishedAt) : 'Сохранённая статья';
+    metaEl.textContent = `${bm.sourceName || 'Источник'} · ${dateText}`;
+    openBtn.append(titleEl, metaEl);
+    openBtn.addEventListener('click', () => {
+      openArticle(bm, null, { fromHistory: true });
+    });
+
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'profile-fav-remove';
+    delBtn.setAttribute('aria-label', 'Убрать из избранного');
+    delBtn.appendChild(createSvgIcon('trash'));
+    delBtn.addEventListener('click', () => {
+      toggleBookmark(bm);
+      renderFilterStrip();
+      renderFeed();
+    });
+
+    row.append(openBtn, delBtn);
+    els.profileFavoritesList.appendChild(row);
+  }
+}
+
+function renderProfileView() {
+  if (!els.profileView) return;
+  const stats = computeProfileStats();
+  renderProfileHero(stats);
+  renderProfileStats(stats);
+  renderProfileInterests(stats);
+  renderProfileFavorites();
+}
+
+async function refreshProfileCacheStats() {
+  if (!window.LentaNative || !els.profileCacheMeta) return;
+  try {
+    const res = await fetch('/api/cache/stats');
+    if (!res.ok) return;
+    const stats = await res.json();
+    const imgText = formatBytesMb(stats.imagesBytes);
+    const artText = formatBytesMb(stats.articlesBytes);
+    els.profileCacheMeta.textContent =
+      `Медиа: ${imgText} (лимит ${stats.maxImageMb} МБ) · Статьи: ${artText} (лимит ${stats.maxArticleMb} МБ) · История: ${state.history.length}`;
+    if (els.btnProfileClearCache) els.btnProfileClearCache.hidden = false;
+  } catch { /* ignore */ }
+}
+
+function bindProfileEvents() {
+  els.btnProfileEditName?.addEventListener('click', () => {
+    if (!els.profileNameRow || !els.profileNameForm || !els.profileNameInput) return;
+    els.profileNameRow.hidden = true;
+    els.profileNameForm.hidden = false;
+    els.profileNameInput.value = state.profile?.name || 'Читатель';
+    els.profileNameInput.focus();
+    els.profileNameInput.select();
+  });
+
+  els.profileNameForm?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const nextName = (els.profileNameInput?.value || '').trim().slice(0, 28) || 'Читатель';
+    state.profile = { ...(state.profile || {}), name: nextName };
+    saveJsonStorage(STORAGE_PROFILE, state.profile);
+    if (els.profileNameForm) els.profileNameForm.hidden = true;
+    if (els.profileNameRow) els.profileNameRow.hidden = false;
+    renderProfileView();
+  });
+
+  els.profileFavSearch?.addEventListener('input', () => {
+    state.favQuery = els.profileFavSearch.value;
+    renderProfileFavorites();
+  });
+
+  els.btnProfileTopicsSettings?.addEventListener('click', () => {
+    openSourcesSheet('topics');
+  });
+
+  els.btnProfileClearCache?.addEventListener('click', async () => {
+    if (!window.LentaNative) return;
+    haptic(10);
+    els.btnProfileClearCache.disabled = true;
+    try {
+      const res = await fetch('/api/cache/clear', { method: 'POST' });
+      if (res.ok) {
+        await refreshProfileCacheStats();
+        if (els.profileCacheMeta) {
+          els.profileCacheMeta.textContent = 'Кэш изображений и статей очищен. Избранное и история сохранены.';
+        }
+      }
+    } finally {
+      els.btnProfileClearCache.disabled = false;
+    }
+  });
+}
+
 function startApp() {
   initTheme();
   applyReaderFontSize(state.fontSize);
@@ -2480,46 +2917,84 @@ function startApp() {
     renderHistoryList();
   });
   els.btnHistoryClear?.addEventListener('click', clearHistory);
-  if (els.btnSortPriority && els.btnSortTime) {
+  bindProfileEvents();
+  const TABS = ['priority', 'time', 'profile'];
+  const tabButtons = [els.btnSortPriority, els.btnSortTime, els.btnTabProfile];
+  if (els.btnSortPriority && els.btnSortTime && els.btnTabProfile) {
     const sortControl = document.getElementById('sort-control') || els.btnSortPriority.closest('.segmented-control');
     const segThumb = sortControl ? sortControl.querySelector('.seg-thumb') : null;
 
-    const updateSortVisual = (mode) => {
-      if (sortControl) sortControl.dataset.sort = mode;
-      els.btnSortPriority.classList.toggle('is-active', mode === 'priority');
-      els.btnSortPriority.setAttribute('aria-selected', mode === 'priority' ? 'true' : 'false');
-      els.btnSortTime.classList.toggle('is-active', mode === 'time');
-      els.btnSortTime.setAttribute('aria-selected', mode === 'time' ? 'true' : 'false');
+    const updateTabVisual = (tab) => {
+      if (sortControl) {
+        sortControl.dataset.tab = tab;
+        sortControl.dataset.sort = tab;
+      }
+      tabButtons.forEach((btn, idx) => {
+        const active = TABS[idx] === tab;
+        btn?.classList.toggle('is-active', active);
+        btn?.setAttribute('aria-selected', active ? 'true' : 'false');
+      });
     };
 
-    const setSortMode = (mode) => {
-      updateSortVisual(mode);
-      if (state.sortMode === mode) return;
+    const setMainTab = (tab) => {
+      if (!TABS.includes(tab)) return;
+      updateTabVisual(tab);
+      if (state.activeTab === tab) return;
+      const wasProfile = state.activeTab === 'profile';
       haptic(6);
-      state.sortMode = mode;
-      renderFeed({ animate: true });
-    };
+      state.activeTab = tab;
 
-    updateSortVisual(state.sortMode);
+      if (tab === 'profile') {
+        if (els.searchBar) els.searchBar.hidden = true;
+        if (els.filterStrip) els.filterStrip.hidden = true;
+        if (els.feedContainer) els.feedContainer.hidden = true;
+        if (els.profileView) els.profileView.hidden = false;
+        sortControl?.classList.remove('is-hidden-scroll');
+        document.querySelector('.topbar')?.classList.remove('is-scrolled');
+        renderProfileView();
+        refreshProfileCacheStats();
+        window.scrollTo({ top: 0, behavior: 'instant' });
+      } else {
+        state.lastFeedTab = tab;
+        state.sortMode = tab;
+        if (els.profileView) els.profileView.hidden = true;
+        if (els.filterStrip) els.filterStrip.hidden = false;
+        if (els.feedContainer) els.feedContainer.hidden = false;
+        if (wasProfile) {
+          if (state.sourcesDirty) {
+            state.sourcesDirty = false;
+            fetchFeed(true);
+          }
+          window.scrollTo({ top: 0, behavior: 'instant' });
+        }
+        renderFeed({ animate: true });
+      }
+    };
+    state.setMainTab = setMainTab;
+
+    updateTabVisual(state.activeTab);
 
     if (sortControl && segThumb) {
       let pointerActive = false;
       let startX = 0;
       let startOffset = 0;
       let maxOffset = 0;
+      let stepOffset = 0;
       let currentOffset = 0;
       let moved = false;
-      let previewMode = state.sortMode;
+      let previewTab = state.activeTab;
 
       sortControl.addEventListener('pointerdown', (e) => {
         if (e.button !== 0 && e.pointerType === 'mouse') return;
         pointerActive = true;
         moved = false;
         const rect = sortControl.getBoundingClientRect();
-        maxOffset = Math.max(1, (rect.width - 8) / 2);
-        startOffset = state.sortMode === 'time' ? maxOffset : 0;
+        stepOffset = Math.max(1, (rect.width - 8) / 3);
+        maxOffset = stepOffset * 2;
+        const idx = Math.max(0, TABS.indexOf(state.activeTab));
+        startOffset = idx * stepOffset;
         currentOffset = startOffset;
-        previewMode = state.sortMode;
+        previewTab = state.activeTab;
         startX = e.clientX;
         sortControl.classList.add('is-thumb-pressed');
         haptic(5);
@@ -2536,11 +3011,12 @@ function startApp() {
         if (!moved) return;
         currentOffset = Math.max(0, Math.min(maxOffset, startOffset + dx));
         segThumb.style.transform = `translate3d(${currentOffset}px, 0, 0)`;
-        const nextPreview = currentOffset > maxOffset / 2 ? 'time' : 'priority';
-        if (nextPreview !== previewMode) {
-          previewMode = nextPreview;
+        const nextIdx = Math.max(0, Math.min(2, Math.round(currentOffset / stepOffset)));
+        const nextPreview = TABS[nextIdx];
+        if (nextPreview !== previewTab) {
+          previewTab = nextPreview;
           haptic(5);
-          updateSortVisual(previewMode);
+          updateTabVisual(previewTab);
         }
       });
 
@@ -2556,11 +3032,11 @@ function startApp() {
         } catch { /* ignore */ }
 
         if (moved) {
-          setSortMode(previewMode);
+          setMainTab(previewTab);
         } else {
           const rect = sortControl.getBoundingClientRect();
-          const tapMode = e.clientX - rect.left > rect.width / 2 ? 'time' : 'priority';
-          setSortMode(tapMode);
+          const tapIdx = Math.max(0, Math.min(2, Math.floor((e.clientX - rect.left) / (rect.width / 3))));
+          setMainTab(TABS[tapIdx]);
         }
       };
 
@@ -2568,11 +3044,10 @@ function startApp() {
       sortControl.addEventListener('pointercancel', releaseSlider);
     }
 
-    els.btnSortPriority.addEventListener('click', (e) => {
-      if (e.detail === 0) setSortMode('priority');
-    });
-    els.btnSortTime.addEventListener('click', (e) => {
-      if (e.detail === 0) setSortMode('time');
+    tabButtons.forEach((btn, idx) => {
+      btn?.addEventListener('click', (e) => {
+        if (e.detail === 0) setMainTab(TABS[idx]);
+      });
     });
 
     let lastScrollY = Math.max(0, window.scrollY);
@@ -2616,7 +3091,7 @@ function startApp() {
       }
       syncTopbarScroll(y);
       if (sortControl && window.matchMedia('(max-width: 767px)').matches) {
-        if (y <= 20) {
+        if (state.activeTab === 'profile' || y <= 20) {
           sortControl.classList.remove('is-hidden-scroll');
         } else if (y > 180 && y - upAnchorY >= 40) {
           sortControl.classList.add('is-hidden-scroll');

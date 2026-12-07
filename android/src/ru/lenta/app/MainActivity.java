@@ -31,7 +31,15 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        server = new LocalHttpServer(this, () -> runOnUiThread(this::launchApkInstaller));
+        server = new LocalHttpServer(
+                this,
+                () -> runOnUiThread(this::launchApkInstaller),
+                () -> runOnUiThread(() -> {
+                    if (webView != null) {
+                        webView.clearCache(true);
+                    }
+                })
+        );
         try {
             serverPort = server.start();
         } catch (Exception e) {
