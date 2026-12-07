@@ -253,7 +253,10 @@ function getConfiguredSources() {
   const byId = new Map(stored.filter((s) => s && typeof s.id === 'string').map((s) => [s.id, s]));
   const catalog = CATALOG_SOURCES.map((source) => {
     const saved = byId.get(source.id);
-    return { ...source, enabled: Boolean(saved && saved.enabled !== false) };
+    const enabled = saved ? saved.enabled !== false : Boolean(source.defaultEnabled);
+    const topic = saved && isKnownTopic(saved.topic) ? saved.topic : source.topic;
+    const name = saved && typeof saved.name === 'string' && saved.name.trim() ? saved.name.trim() : source.name;
+    return { ...source, enabled, topic, name };
   });
   const knownIds = new Set(CATALOG_SOURCES.map((s) => s.id));
   const custom = stored
@@ -263,8 +266,12 @@ function getConfiguredSources() {
 }
 
 function persistSources(sources) {
-  const knownIds = new Set(CATALOG_SOURCES.map((s) => s.id));
-  const saved = sources.filter((s) => knownIds.has(s.id) ? s.enabled !== false : true);
+  const byId = new Map(CATALOG_SOURCES.map((s) => [s.id, s]));
+  const saved = sources.filter((s) => {
+    const cat = byId.get(s.id);
+    if (!cat) return true;
+    return cat.defaultEnabled || s.enabled !== false || s.topic !== cat.topic || s.name !== cat.name;
+  });
   const temp = SOURCES_FILE + '.' + process.pid + '.tmp';
   fs.mkdirSync(path.dirname(SOURCES_FILE), { recursive: true });
   fs.writeFileSync(temp, JSON.stringify(saved, null, 2) + '\n', 'utf8');
@@ -532,7 +539,8 @@ async function handleApi(req, res, urlObj) {
     if (req.method === 'PATCH') {
       const body = await readJsonBody(req);
       if (typeof body.enabled === 'boolean') configured[index].enabled = body.enabled;
-      if (isKnownTopic(body.topic)) configured[index].topic = body.topic;
+      if (isKnownTopic(body.topic) || body.topic === 'custom') configured[index].topic = body.topic;
+      if (typeof body.name === 'string' && body.name.trim()) configured[index].name = body.name.trim().slice(0, 60);
       persistSources(configured);
     } else {
       configured.splice(index, 1);

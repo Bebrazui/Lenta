@@ -254,6 +254,16 @@
         <span>Лента</span>
       </button>
       <div class="sheet-actions">
+        <button type="button" class="icon-btn reader-nav-btn" id="btn-reader-prev" aria-label="Предыдущая статья" title="Предыдущая статья (←)" hidden>
+          <svg class="ico" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="m10 3.5-4.5 4.5 4.5 4.5" />
+          </svg>
+        </button>
+        <button type="button" class="icon-btn reader-nav-btn" id="btn-reader-next" aria-label="Следующая статья" title="Следующая статья (→)" hidden>
+          <svg class="ico" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="m6 3.5 4.5 4.5L6 12.5" />
+          </svg>
+        </button>
         <button type="button" class="pill-btn" id="btn-font-dec" aria-label="Уменьшить шрифт">А-</button>
         <button type="button" class="pill-btn" id="btn-font-inc" aria-label="Увеличить шрифт">А+</button>
         <button type="button" class="icon-btn" id="btn-reader-bookmark" aria-label="В закладки" title="В закладки">
@@ -380,6 +390,27 @@
             <p class="panel-hint">Отметьте интересующие темы и задайте порядок. В режиме «Приоритет» верхние темы показываются выше.</p>
             <div class="priority-list" id="sheet-topics-list"></div>
           </div>
+
+          <div class="panel-block">
+            <div class="section-label">Поведение и фильтры</div>
+            <div class="ota-auto-row">
+              <span class="ota-auto-label">Скрывать прочитанные статьи</span>
+              <button type="button" class="switch-btn is-on" id="btn-hide-read" role="switch" aria-checked="true" aria-label="Скрывать прочитанные статьи">
+                <span class="switch-thumb"></span>
+              </button>
+            </div>
+            <input
+              type="text"
+              id="stop-words-input"
+              class="flat-input"
+              placeholder="Стоп-слова через запятую (скрыть по заголовку)"
+              autocomplete="off"
+              aria-label="Стоп-слова через запятую"
+            />
+            <div class="ota-actions">
+              <button type="button" class="action-secondary" id="btn-mark-all-read">Отметить ленту прочитанной</button>
+            </div>
+          </div>
         </div>
 
         <div class="settings-pane" id="tab-pane-sources" data-tab-pane="sources" hidden>
@@ -406,6 +437,17 @@
           <div class="panel-block">
             <div class="section-label">Источники</div>
             <div class="sources-list" id="sources-list"></div>
+          </div>
+
+          <div class="panel-block">
+            <div class="section-label">Резервная копия и OPML</div>
+            <p class="panel-hint">Перенос подписок, фильтров, закладок и истории между устройствами.</p>
+            <div class="ota-actions">
+              <button type="button" class="action-secondary" id="btn-export-backup">Экспорт JSON</button>
+              <button type="button" class="action-secondary" id="btn-import-backup">Импорт JSON / OPML</button>
+              <input type="file" id="import-file-input" accept=".json,.opml,.xml" hidden />
+            </div>
+            <p class="form-feedback" id="backup-feedback" hidden></p>
           </div>
         </div>
 

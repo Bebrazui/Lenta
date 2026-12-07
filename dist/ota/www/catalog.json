@@ -153,6 +153,46 @@
       "kind": "rss",
       "topic": "games",
       "url": "https://dtf.ru/rss/all"
+    },
+    {
+      "id": "reddit_localllama",
+      "name": "r/LocalLLaMA",
+      "kind": "rss",
+      "topic": "ai",
+      "defaultEnabled": true,
+      "url": "https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=LocalLLaMA&limit=25&sort=desc"
+    },
+    {
+      "id": "reddit_hardware",
+      "name": "r/hardware",
+      "kind": "rss",
+      "topic": "electronics",
+      "defaultEnabled": true,
+      "url": "https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=hardware&limit=25&sort=desc"
+    },
+    {
+      "id": "reddit_programming",
+      "name": "r/programming",
+      "kind": "rss",
+      "topic": "dev",
+      "defaultEnabled": true,
+      "url": "https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=programming&limit=25&sort=desc"
+    },
+    {
+      "id": "reddit_science",
+      "name": "r/science",
+      "kind": "rss",
+      "topic": "science",
+      "defaultEnabled": true,
+      "url": "https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=science&limit=25&sort=desc"
+    },
+    {
+      "id": "reddit_gaming",
+      "name": "r/gaming",
+      "kind": "rss",
+      "topic": "games",
+      "defaultEnabled": true,
+      "url": "https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=gaming&limit=25&sort=desc"
     }
   ]
 }

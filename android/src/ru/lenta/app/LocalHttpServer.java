@@ -348,6 +348,12 @@ public final class LocalHttpServer {
                     JSONObject body = new JSONObject(new String(reqBody, StandardCharsets.UTF_8));
                     if (body.has("enabled")) configured.getJSONObject(idx).put("enabled", body.getBoolean("enabled"));
                     if (body.has("topic")) configured.getJSONObject(idx).put("topic", body.getString("topic"));
+                    if (body.has("name")) {
+                        String newName = body.optString("name", "").trim();
+                        if (!newName.isEmpty()) {
+                            configured.getJSONObject(idx).put("name", newName.length() > 60 ? newName.substring(0, 60) : newName);
+                        }
+                    }
                 } else {
                     configured.remove(idx);
                 }
@@ -530,8 +536,13 @@ public final class LocalHttpServer {
             try {
                 JSONObject cat = new JSONObject(catalogSources.getJSONObject(i).toString());
                 JSONObject saved = byId.get(cat.optString("id"));
-                boolean enabled = hasStoredFile ? (saved != null && saved.optBoolean("enabled", true)) : true;
+                boolean defaultEn = cat.optBoolean("defaultEnabled", false);
+                boolean enabled = hasStoredFile ? (saved != null ? saved.optBoolean("enabled", true) : defaultEn) : true;
                 cat.put("enabled", enabled);
+                if (saved != null) {
+                    if (!saved.optString("topic", "").isEmpty()) cat.put("topic", saved.optString("topic"));
+                    if (!saved.optString("name", "").trim().isEmpty()) cat.put("name", saved.optString("name").trim());
+                }
                 merged.put(cat);
             } catch (Exception ignored) {}
         }
@@ -545,7 +556,7 @@ public final class LocalHttpServer {
             JSONArray toSave = new JSONArray();
             for (int i = 0; i < sources.length(); i++) {
                 JSONObject s = sources.getJSONObject(i);
-                if (s.optBoolean("enabled", true) || s.optString("id").startsWith("custom_")) {
+                if (s.optBoolean("enabled", true) || s.optBoolean("defaultEnabled", false) || s.optString("id").startsWith("custom_")) {
                     toSave.put(s);
                 }
             }

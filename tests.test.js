@@ -242,6 +242,17 @@ test('HTTP server serves static shell, sources API, and blocks unsafe SSRF proxy
     assert.equal(catalogRes.status, 200);
     const catalogJson = await catalogRes.json();
     assert.ok(catalogJson.topics.some((topic) => topic.id === 'ai'));
+    assert.ok(catalogJson.sources.some((s) => s.id === 'reddit_localllama' && s.url.includes('arctic-shift.photon-reddit.com')));
+
+    const renameRes = await fetch(base + '/api/sources/reddit_localllama', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'LocalLLaMA Custom', topic: 'dev' }),
+    });
+    assert.equal(renameRes.status, 200);
+    const renamed = (await renameRes.json()).sources.find((s) => s.id === 'reddit_localllama');
+    assert.equal(renamed.name, 'LocalLLaMA Custom');
+    assert.equal(renamed.topic, 'dev');
 
     const emptyFeedRes = await fetch(base + '/api/feed', {
       method: 'POST',

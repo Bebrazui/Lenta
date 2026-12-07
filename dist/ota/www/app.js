@@ -43,6 +43,7 @@ const state = {
   reserveSavedThisSession: false,
   pinnedItemMeta: new Map(),
   nextBatchSeq: 1,
+  lastRenderedItems: [],
   profile: loadJsonStorage(STORAGE_PROFILE, { name: 'Читатель' }),
   bookmarks: loadJsonStorage(STORAGE_BOOKMARKS, []),
   readIds: new Set(loadJsonStorage(STORAGE_READ, [])),
@@ -97,6 +98,8 @@ const els = {
   readerSheet: document.getElementById('reader-sheet'),
   readerScroll: document.getElementById('reader-scroll'),
   btnReaderClose: document.getElementById('btn-reader-close'),
+  btnReaderPrev: document.getElementById('btn-reader-prev'),
+  btnReaderNext: document.getElementById('btn-reader-next'),
   btnFontDec: document.getElementById('btn-font-dec'),
   btnFontInc: document.getElementById('btn-font-inc'),
   btnReaderBookmark: document.getElementById('btn-reader-bookmark'),
@@ -124,6 +127,13 @@ const els = {
   btnAddSource: document.getElementById('btn-add-source'),
   sourceFeedback: document.getElementById('source-feedback'),
   sourcesList: document.getElementById('sources-list'),
+  btnHideRead: document.getElementById('btn-hide-read'),
+  stopWordsInput: document.getElementById('stop-words-input'),
+  btnMarkAllRead: document.getElementById('btn-mark-all-read'),
+  btnExportBackup: document.getElementById('btn-export-backup'),
+  btnImportBackup: document.getElementById('btn-import-backup'),
+  importFileInput: document.getElementById('import-file-input'),
+  backupFeedback: document.getElementById('backup-feedback'),
   historySearchInput: document.getElementById('history-search-input'),
   btnHistoryClear: document.getElementById('btn-history-clear'),
   historyList: document.getElementById('history-list'),
@@ -241,16 +251,26 @@ function createAvatarImg(url, className = 'avatar-img') {
 
 const failedSourceIcons = new Set();
 
+function isRedditSource(source) {
+  if (!source) return false;
+  return Boolean(
+    (source.id && String(source.id).startsWith('reddit_'))
+    || (source.url && String(source.url).includes('arctic-shift.photon-reddit.com'))
+  );
+}
+
 function appendSourceIcon(container, source, preferredAvatarUrl = '') {
-  const fallbackKind = source && source.kind === 'telegram' ? 'telegram' : 'rss';
+  const isReddit = isRedditSource(source);
+  const fallbackKind = source && source.kind === 'telegram' ? 'telegram' : isReddit ? 'reddit' : 'rss';
   const fallbackSvg = createSvgIcon(fallbackKind);
   container.appendChild(fallbackSvg);
 
   const avatarUrl = preferredAvatarUrl || (source && source.id ? state.sourceAvatars.get(source.id) : '') || '';
 
   const tryFavicon = () => {
-    if (!source || !source.url || source.kind === 'telegram') return;
-    const iconUrl = `/api/source-icon?url=${encodeURIComponent(source.url)}`;
+    const lookupUrl = isReddit ? 'https://www.reddit.com/' : (source && source.url);
+    if (!lookupUrl || (source && source.kind === 'telegram')) return;
+    const iconUrl = `/api/source-icon?url=${encodeURIComponent(lookupUrl)}`;
     if (failedSourceIcons.has(iconUrl)) return;
     const icon = new Image();
     icon.className = 'source-icon';
@@ -381,6 +401,18 @@ function createSvgIcon(name) {
     const p1 = document.createElementNS('http://www.w3.org/2000/svg', 'path');
     p1.setAttribute('d', 'm4.2 6.2 3.8 3.8 3.8-3.8');
     svg.appendChild(p1);
+  } else if (name === 'reddit') {
+    const body = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    body.setAttribute('d', 'M3 9c0-2.1 2.2-3.6 5-3.6s5 1.5 5 3.6c0 2.1-2.2 3.6-5 3.6S3 11.1 3 9Zm5-3.6.9-2.8 2.4.6');
+    const e1 = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    e1.setAttribute('cx', '6.2'); e1.setAttribute('cy', '8.7'); e1.setAttribute('r', '0.7'); e1.setAttribute('fill', 'currentColor'); e1.setAttribute('stroke', 'none');
+    const e2 = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    e2.setAttribute('cx', '9.8'); e2.setAttribute('cy', '8.7'); e2.setAttribute('r', '0.7'); e2.setAttribute('fill', 'currentColor'); e2.setAttribute('stroke', 'none');
+    svg.append(body, e1, e2);
+  } else if (name === 'edit') {
+    const p1 = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    p1.setAttribute('d', 'M11.5 2.5 13.5 4.5 5.5 12.5H3.5v-2l8-8Z');
+    svg.appendChild(p1);
   }
 
   return svg;
@@ -429,6 +461,7 @@ function toggleBookmark(item) {
     });
   }
   saveJsonStorage(STORAGE_BOOKMARKS, state.bookmarks);
+  renderSidebar();
   if (state.activeTab === 'profile') renderProfileView();
 }
 
@@ -487,6 +520,17 @@ function markAsRead(item) {
   const arr = Array.from(state.readIds).slice(-1200);
   state.readIds = new Set(arr);
   saveJsonStorage(STORAGE_READ, arr);
+}
+
+function unmarkAsRead(item) {
+  if (!item) return;
+  const id = typeof item === 'string' ? item : item.id;
+  const linkKey = typeof item === 'object' ? canonicalArticleKey(item) : '';
+  let changed = false;
+  if (id && state.readIds.delete(id)) changed = true;
+  if (linkKey && state.readIds.delete(linkKey)) changed = true;
+  if (!changed) return;
+  saveJsonStorage(STORAGE_READ, Array.from(state.readIds));
 }
 
 function recordHistory(item, extraArticle = null) {
@@ -784,7 +828,7 @@ function attachSmartImage(img, rawUrl, containerEl, { onAllFail } = {}) {
 
 let toastTimer = null;
 
-function showToast(message) {
+function showToast(message, { actionLabel = '', onAction = null, durationMs = 2400 } = {}) {
   if (!message) return;
   let toast = document.getElementById('lenta-toast');
   if (!toast) {
@@ -793,12 +837,27 @@ function showToast(message) {
     toast.className = 'feed-toast';
     document.body.appendChild(toast);
   }
-  toast.textContent = message;
+  const textEl = document.createElement('span');
+  textEl.textContent = message;
+  const nodes = [textEl];
+  if (actionLabel && typeof onAction === 'function') {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'feed-toast-btn';
+    btn.textContent = actionLabel;
+    btn.addEventListener('click', () => {
+      if (toastTimer) clearTimeout(toastTimer);
+      toast.hidden = true;
+      onAction();
+    });
+    nodes.push(btn);
+  }
+  toast.replaceChildren(...nodes);
   toast.hidden = false;
   if (toastTimer) clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => {
     toast.hidden = true;
-  }, 2200);
+  }, durationMs);
 }
 
 function closeAllCardMenus() {
@@ -1002,7 +1061,23 @@ function createNewsCard(item, isLead) {
   menu.hidden = true;
 
   const menuDefs = [
-    { id: 'hide', label: 'Не интересно', icon: 'eye-off', handler: () => { markAsRead(item); retireReadCard(card); } },
+    {
+      id: 'hide',
+      label: 'Не интересно',
+      icon: 'eye-off',
+      handler: () => {
+        markAsRead(item);
+        retireReadCard(card, { forceRemove: true });
+        showToast('Скрыто из ленты', {
+          actionLabel: 'Вернуть',
+          durationMs: 4200,
+          onAction: () => {
+            unmarkAsRead(item);
+            renderFeed();
+          },
+        });
+      },
+    },
     { id: 'share', label: 'Поделиться', icon: 'share', handler: () => shareArticle(item) },
     { id: 'download', label: 'Скачать', icon: 'download', handler: () => downloadArticleOffline(item, card) },
   ];
@@ -1097,6 +1172,7 @@ function estimateCardWeight(item) {
 function renderFeed({ animate = false } = {}) {
   const token = ++feedRenderToken;
   const list = getFilteredItems();
+  state.lastRenderedItems = list;
   if (list.length === 0) {
     els.feedList.replaceChildren();
     const empty = document.createElement('div');
@@ -1809,6 +1885,52 @@ function setSearchOpen(open, { clear = false, focus = false } = {}) {
   topbar.classList.toggle('is-scrolled', window.scrollY > 14 && state.activeTab !== 'profile');
 }
 
+function updateReaderNavButtons() {
+  if (!els.btnReaderPrev || !els.btnReaderNext) return;
+  const item = state.currentArticle;
+  const list = state.currentFromHistory ? [] : (state.lastRenderedItems || []);
+  const idx = item ? list.findIndex((entry) => entry && entry.id === item.id) : -1;
+  const visible = idx >= 0 && list.length > 1;
+  els.btnReaderPrev.hidden = !visible;
+  els.btnReaderNext.hidden = !visible;
+  if (visible) {
+    els.btnReaderPrev.disabled = idx <= 0;
+    els.btnReaderNext.disabled = idx >= list.length - 1;
+  }
+}
+
+function openReaderByOffset(delta) {
+  if (els.readerSheet.hidden || !state.currentArticle || state.currentFromHistory) return;
+  const list = state.lastRenderedItems || [];
+  const idx = list.findIndex((entry) => entry && entry.id === state.currentArticle.id);
+  if (idx < 0) return;
+  const next = list[idx + delta];
+  if (!next) return;
+  const prevOrigin = state.originCard;
+  if (prevOrigin && state.preferences.hideRead !== false && state.activeFilter !== 'saved') {
+    removeCardWithoutRerender(prevOrigin);
+  }
+  state.currentArticle = next;
+  const nextKey = canonicalArticleKey(next) || next.id;
+  const nextCard = nextKey
+    ? Array.from(els.feedList.querySelectorAll('.news-card')).find((el) => el.dataset?.canonicalKey === nextKey)
+    : null;
+  state.originCard = nextCard || null;
+  markAsRead(next);
+  recordHistory(next);
+  if (nextCard) nextCard.classList.add('is-read');
+  renderReaderMeta(next, false);
+  const shouldAutoLoadFull = Boolean(next.sourceKind === 'rss' && next.link && !next._fullLoaded);
+  els.readerTitle.textContent = next.title;
+  els.btnReaderExternal.href = next.link || '#';
+  els.btnReaderExternal.hidden = !next.link;
+  updateReaderBookmarkButton(next);
+  updateReaderNavButtons();
+  renderReaderContent(next, null, 0, { loadingFull: shouldAutoLoadFull });
+  if (els.readerScroll) els.readerScroll.scrollTop = 0;
+  if (shouldAutoLoadFull) loadFullArticleIntoReader(next);
+}
+
 function openArticle(item, cardEl, { fromHistory = false } = {}) {
   const wasSourcesOpen = !els.sourcesSheet.hidden;
   if (!wasSourcesOpen && els.readerSheet.hidden) {
@@ -1843,6 +1965,7 @@ function openArticle(item, cardEl, { fromHistory = false } = {}) {
   els.btnReaderExternal.href = item.link || '#';
   els.btnReaderExternal.hidden = !item.link;
   updateReaderBookmarkButton(item);
+  updateReaderNavButtons();
   renderReaderContent(item, null, cardRatio, { loadingFull: shouldAutoLoadFull });
 
   els.readerSheet.style.transform = '';
@@ -1882,8 +2005,9 @@ function removeCardWithoutRerender(cardEl) {
   }
 }
 
-function retireReadCard(cardEl) {
+function retireReadCard(cardEl, { forceRemove = false } = {}) {
   if (state.activeFilter === 'saved') return;
+  if (!forceRemove && state.preferences.hideRead === false) return;
   if (
     !cardEl ||
     !cardEl.isConnected ||
@@ -1998,6 +2122,7 @@ function closeSheets({ fromPopState = false, immediate = false } = {}) {
   };
 
   const originCard = state.originCard;
+  const closedArticle = state.currentArticle;
   const finishAll = () => {
     state.isClosingSheet = false;
     els.readerSheet.hidden = true;
@@ -2012,6 +2137,16 @@ function closeSheets({ fromPopState = false, immediate = false } = {}) {
 
     if (readerWasOpen) {
       retireReadCard(originCard);
+      if (closedArticle && state.preferences.hideRead !== false && state.activeFilter !== 'saved' && originCard) {
+        showToast('Прочитано и скрыто', {
+          actionLabel: 'Вернуть',
+          durationMs: 4200,
+          onAction: () => {
+            unmarkAsRead(closedArticle);
+            renderFeed();
+          },
+        });
+      }
     }
     if (sourcesWasOpen && state.sourcesDirty) {
       state.sourcesDirty = false;
@@ -2112,6 +2247,125 @@ function showSourceFeedback(message, isError) {
   els.sourceFeedback.hidden = false;
 }
 
+function updateFeedPrefsUi() {
+  const hideRead = state.preferences?.hideRead !== false;
+  if (els.btnHideRead) {
+    els.btnHideRead.classList.toggle('is-on', hideRead);
+    els.btnHideRead.setAttribute('aria-checked', hideRead ? 'true' : 'false');
+  }
+  if (els.stopWordsInput && document.activeElement !== els.stopWordsInput) {
+    els.stopWordsInput.value = (state.preferences?.stopWords || []).join(', ');
+  }
+}
+
+function showBackupFeedback(message, isError = false) {
+  if (!els.backupFeedback) return;
+  els.backupFeedback.textContent = message;
+  els.backupFeedback.className = `form-feedback ${isError ? 'is-error' : 'is-ok'}`;
+  els.backupFeedback.hidden = false;
+}
+
+async function importOpmlFeeds(xmlText) {
+  const doc = new DOMParser().parseFromString(xmlText, 'text/xml');
+  const outlines = Array.from(doc.querySelectorAll('outline[xmlUrl], outline[xmlurl]'));
+  if (outlines.length === 0) throw new Error('В OPML-файле не найдены RSS-ссылки');
+  let added = 0;
+  let failed = 0;
+  showBackupFeedback(`Импорт ${outlines.length} каналов…`);
+  for (const node of outlines.slice(0, 60)) {
+    const url = (node.getAttribute('xmlUrl') || node.getAttribute('xmlurl') || '').trim();
+    const name = (node.getAttribute('title') || node.getAttribute('text') || '').trim();
+    if (!url) continue;
+    try {
+      const res = await fetch('/api/sources', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ input: url, name, topic: 'custom' }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data.sources)) state.sources = data.sources;
+        added++;
+      } else {
+        failed++;
+      }
+    } catch {
+      failed++;
+    }
+  }
+  saveJsonStorage(STORAGE_SOURCES_CACHE, state.sources);
+  renderSourcesList();
+  renderSidebar();
+  state.sourcesDirty = true;
+  showBackupFeedback(`OPML: добавлено ${added}${failed ? `, пропущено ${failed}` : ''}.`);
+}
+
+async function importJsonBackup(jsonText) {
+  let data;
+  try {
+    data = JSON.parse(jsonText);
+  } catch {
+    throw new Error('Некорректный JSON-файл');
+  }
+  if (!data || typeof data !== 'object') throw new Error('Пустой файл резервной копии');
+  if (data.preferences) {
+    state.preferences = normalizePreferences(data.preferences);
+    savePreferences();
+    updateFeedPrefsUi();
+    renderPriorityList();
+  }
+  if (data.profile && typeof data.profile === 'object') {
+    state.profile = data.profile;
+    saveJsonStorage(STORAGE_PROFILE, state.profile);
+  }
+  if (Array.isArray(data.bookmarks)) {
+    state.bookmarks = data.bookmarks;
+    saveJsonStorage(STORAGE_BOOKMARKS, state.bookmarks);
+  }
+  if (Array.isArray(data.history)) {
+    state.history = data.history;
+    saveJsonStorage(STORAGE_HISTORY, state.history);
+    renderHistoryList();
+  }
+  if (Array.isArray(data.readIds)) {
+    state.readIds = new Set(data.readIds.slice(-1200));
+    saveJsonStorage(STORAGE_READ, Array.from(state.readIds));
+  }
+  if (Array.isArray(data.sources)) {
+    for (const src of data.sources) {
+      if (!src || !src.id) continue;
+      const exists = state.sources.some((s) => s.id === src.id || (src.url && s.url === src.url));
+      if (exists) {
+        await fetch(`/api/sources/${encodeURIComponent(src.id)}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ enabled: src.enabled !== false, topic: src.topic, name: src.name }),
+        }).catch(() => {});
+      } else if (src.url) {
+        await fetch('/api/sources', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ input: src.url, name: src.name || '', topic: src.topic || 'custom' }),
+        }).catch(() => {});
+      }
+    }
+    const freshRes = await fetch('/api/sources').catch(() => null);
+    if (freshRes && freshRes.ok) {
+      const freshJson = await freshRes.json();
+      if (Array.isArray(freshJson.sources)) {
+        state.sources = freshJson.sources;
+        saveJsonStorage(STORAGE_SOURCES_CACHE, state.sources);
+      }
+    }
+  }
+  renderSourcesList();
+  renderSidebar();
+  if (state.activeTab === 'profile') renderProfileView();
+  state.sourcesDirty = true;
+  renderFeed();
+  showBackupFeedback('Резервная копия восстановлена.');
+}
+
 async function fetchFeed(forceRefresh = false) {
   if (state.loading) return;
   state.loading = true;
@@ -2210,6 +2464,33 @@ async function toggleSource(id, enabled) {
   }
 }
 
+async function updateSourceMeta(id, patch) {
+  haptic(6);
+  const target = state.sources.find((s) => s.id === id);
+  if (target) {
+    if (typeof patch.topic === 'string') target.topic = patch.topic;
+    if (typeof patch.name === 'string' && patch.name.trim()) target.name = patch.name.trim();
+    state.sourcesDirty = true;
+    saveJsonStorage(STORAGE_SOURCES_CACHE, state.sources);
+    renderSourcesList();
+    renderSidebar();
+    if (els.sourcesSheet.hidden) renderFeed();
+  }
+  try {
+    const res = await fetch(`/api/sources/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(patch),
+    });
+    if (!res.ok) return;
+    const data = await res.json();
+    state.sources = data.sources;
+    saveJsonStorage(STORAGE_SOURCES_CACHE, state.sources);
+    renderSourcesList();
+    renderSidebar();
+  } catch { /* keep local state */ }
+}
+
 async function deleteSource(id) {
   const res = await fetch(`/api/sources/${encodeURIComponent(id)}`, {
     method: 'DELETE',
@@ -2228,23 +2509,48 @@ function bindEvents() {
   els.btnSources?.addEventListener('click', openSourcesSheet);
   els.btnSourcesClose?.addEventListener('click', () => closeSheets());
   els.btnReaderClose?.addEventListener('click', () => closeSheets());
+  els.btnReaderPrev?.addEventListener('click', () => openReaderByOffset(-1));
+  els.btnReaderNext?.addEventListener('click', () => openReaderByOffset(1));
 
   document.addEventListener('click', (e) => {
     if (!e.target.closest('.card-more-wrap')) closeAllCardMenus();
   });
   document.addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape') return;
-    const hadMenu = Boolean(document.querySelector('.card-menu:not([hidden])'));
-    if (hadMenu) {
-      closeAllCardMenus();
+    if (e.key === 'Escape') {
+      const hadMenu = Boolean(document.querySelector('.card-menu:not([hidden])'));
+      if (hadMenu) {
+        closeAllCardMenus();
+        return;
+      }
+      if (!els.readerSheet.hidden || !els.sourcesSheet.hidden) {
+        closeSheets();
+        return;
+      }
+      if (isSearchOpen()) {
+        setSearchOpen(false, { clear: true });
+      }
       return;
     }
-    if (!els.readerSheet.hidden || !els.sourcesSheet.hidden) {
-      closeSheets();
+
+    const activeTag = document.activeElement?.tagName;
+    const inInput = activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT' || document.activeElement?.isContentEditable;
+    if (inInput || e.ctrlKey || e.metaKey || e.altKey) return;
+
+    if (!els.readerSheet.hidden) {
+      if (e.key === 'ArrowLeft') { e.preventDefault(); openReaderByOffset(-1); }
+      else if (e.key === 'ArrowRight') { e.preventDefault(); openReaderByOffset(1); }
       return;
     }
-    if (isSearchOpen()) {
-      setSearchOpen(false, { clear: true });
+
+    if (els.sourcesSheet.hidden && e.key === '/') {
+      e.preventDefault();
+      if (state.activeTab === 'profile' && typeof state.setMainTab === 'function') {
+        state.setMainTab(state.lastFeedTab || 'priority');
+      }
+      setSearchOpen(true, { focus: true });
+    } else if (els.sourcesSheet.hidden && state.activeTab !== 'profile' && (e.key === 'r' || e.key === 'к')) {
+      e.preventDefault();
+      fetchFeed(true);
     }
   });
 
@@ -2287,6 +2593,96 @@ function bindEvents() {
   });
 
   els.addSourceForm?.addEventListener('submit', addSource);
+
+  els.btnHideRead?.addEventListener('click', () => {
+    haptic(8);
+    state.preferences.hideRead = state.preferences.hideRead === false;
+    savePreferences();
+    updateFeedPrefsUi();
+    renderFeed();
+  });
+
+  els.stopWordsInput?.addEventListener('input', () => {
+    const words = els.stopWordsInput.value
+      .split(',')
+      .map((w) => w.trim().toLowerCase())
+      .filter(Boolean);
+    state.preferences.stopWords = [...new Set(words)].slice(0, 40);
+    savePreferences();
+    renderFeed();
+  });
+
+  els.btnMarkAllRead?.addEventListener('click', () => {
+    const targets = getFilteredItems().filter((item) => item && !isItemRead(item));
+    if (targets.length === 0) {
+      showToast('Непрочитанных карточек сейчас нет');
+      return;
+    }
+    const prevIds = new Set(state.readIds);
+    for (const item of targets) markAsRead(item);
+    renderFeed();
+    closeSheets();
+    showToast(`Прочитано: ${targets.length}`, {
+      actionLabel: 'Вернуть',
+      durationMs: 4500,
+      onAction: () => {
+        state.readIds = prevIds;
+        saveJsonStorage(STORAGE_READ, Array.from(prevIds));
+        renderFeed();
+      },
+    });
+  });
+
+  els.btnExportBackup?.addEventListener('click', async () => {
+    const backup = {
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      preferences: state.preferences,
+      profile: state.profile,
+      bookmarks: state.bookmarks,
+      history: state.history,
+      readIds: Array.from(state.readIds),
+      sources: state.sources,
+    };
+    const json = JSON.stringify(backup, null, 2);
+    try {
+      const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `lenta-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showBackupFeedback('Резервная копия выгружена.');
+    } catch {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(json).catch(() => {});
+        showBackupFeedback('Резервная копия скопирована в буфер обмена.');
+      }
+    }
+  });
+
+  els.btnImportBackup?.addEventListener('click', () => {
+    els.importFileInput?.click();
+  });
+
+  els.importFileInput?.addEventListener('change', async () => {
+    const file = els.importFileInput.files?.[0];
+    els.importFileInput.value = '';
+    if (!file) return;
+    try {
+      const text = await file.text();
+      if (file.name.toLowerCase().endsWith('.opml') || file.name.toLowerCase().endsWith('.xml') || text.includes('<opml')) {
+        await importOpmlFeeds(text);
+      } else {
+        await importJsonBackup(text);
+      }
+    } catch (err) {
+      showBackupFeedback(err.message || 'Не удалось прочитать файл', true);
+    }
+  });
 
   window.addEventListener('popstate', () => {
     if (state.ignoreNextPopstate) {
@@ -2346,14 +2742,23 @@ Object.assign(els, {
 });
 function createDefaultPreferences() {
   const ids = state.topics.map((topic) => topic.id);
-  return { selectedTopics: ids, topicOrder: ids, configured: false };
+  return { selectedTopics: ids, topicOrder: ids, configured: false, hideRead: true, stopWords: [] };
 }
 function normalizePreferences(value) {
   const valid = new Set(state.topics.map((topic) => topic.id));
   const order = Array.isArray(value && value.topicOrder) ? value.topicOrder.filter((id) => valid.has(id)) : [];
   for (const topic of state.topics) if (!order.includes(topic.id)) order.push(topic.id);
   const selected = Array.isArray(value && value.selectedTopics) ? value.selectedTopics.filter((id) => valid.has(id)) : [...order];
-  return { selectedTopics: [...new Set(selected)], topicOrder: order, configured: Boolean(value && value.configured) };
+  const stopWords = Array.isArray(value && value.stopWords)
+    ? [...new Set(value.stopWords.map((w) => String(w || '').trim().toLowerCase()).filter(Boolean))].slice(0, 40)
+    : [];
+  return {
+    selectedTopics: [...new Set(selected)],
+    topicOrder: order,
+    configured: Boolean(value && value.configured),
+    hideRead: value && typeof value.hideRead === 'boolean' ? value.hideRead : true,
+    stopWords,
+  };
 }
 function savePreferences() {
   saveJsonStorage(STORAGE_PREFERENCES, state.preferences);
@@ -2455,6 +2860,23 @@ function renderPriorityList() {
 function renderSidebar() {
   if (!els.sidebarTopics || !els.sidebarSources) return;
   els.sidebarTopics.replaceChildren();
+  const savedBtn = document.createElement('button');
+  savedBtn.type = 'button';
+  savedBtn.className = 'sidebar-row' + (state.activeFilter === 'saved' ? ' is-active' : '');
+  savedBtn.title = 'Сохранённые в избранное статьи';
+  savedBtn.append(
+    createSvgIcon(state.activeFilter === 'saved' ? 'bookmark-filled' : 'bookmark'),
+    document.createTextNode(state.bookmarks.length > 0 ? `Избранное (${state.bookmarks.length})` : 'Избранное')
+  );
+  savedBtn.addEventListener('click', () => {
+    state.activeFilter = state.activeFilter === 'saved' ? 'all' : 'saved';
+    if (state.activeTab === 'profile' && typeof state.setMainTab === 'function') {
+      state.setMainTab(state.lastFeedTab || 'priority');
+    }
+    renderSidebar(); renderFeed();
+  });
+  els.sidebarTopics.appendChild(savedBtn);
+
   for (const id of state.preferences.topicOrder) {
     const topic = state.topics.find((entry) => entry.id === id);
     if (!topic || !state.preferences.selectedTopics.includes(id)) continue;
@@ -2547,7 +2969,15 @@ function getFilteredItems() {
   }
   if (state.activeFilter !== 'saved') {
     const disabledIds = new Set(state.sources.filter((s) => s.enabled === false).map((s) => s.id));
-    list = list.filter((item) => !isItemRead(item) && (!item.sourceId || !disabledIds.has(item.sourceId)));
+    const hideRead = state.preferences.hideRead !== false;
+    list = list.filter((item) => (!hideRead || !isItemRead(item)) && (!item.sourceId || !disabledIds.has(item.sourceId)));
+    const stops = state.preferences.stopWords;
+    if (Array.isArray(stops) && stops.length > 0) {
+      list = list.filter((item) => {
+        const hay = `${item.title || ''} ${item.summary || ''}`.toLowerCase();
+        return !stops.some((w) => hay.includes(w));
+      });
+    }
   }
   if (state.activeFilter === 'photos') list = list.filter((item) => Boolean(item.image));
   else if (state.activeFilter.startsWith('topic:')) list = list.filter((item) => item.topic === state.activeFilter.slice(6));
@@ -2586,34 +3016,85 @@ function renderSourcesList() {
     row.className = 'source-item';
     const info = document.createElement('div');
     info.className = 'source-item-info';
+    const currentName = source.name || source.handle || source.url;
     const name = document.createElement('div');
     name.className = 'source-item-name';
-    name.textContent = source.name || source.handle || source.url;
+    name.textContent = currentName;
     const meta = document.createElement('div');
     meta.className = 'source-item-url';
     let host = source.url;
     try { host = source.kind === 'telegram' ? '@' + source.handle : new URL(source.url).hostname; } catch {}
-    meta.textContent = host + ' · ' + topicLabel(source.topic);
+    meta.textContent = host;
     info.append(name, meta);
     const controls = document.createElement('div');
     controls.className = 'source-item-controls';
+
+    const topicSel = document.createElement('select');
+    topicSel.className = 'source-topic-select';
+    topicSel.setAttribute('aria-label', 'Тема для ' + currentName);
+    for (const t of state.topics) {
+      const opt = document.createElement('option');
+      opt.value = t.id;
+      opt.textContent = t.label;
+      topicSel.appendChild(opt);
+    }
+    const customOpt = document.createElement('option');
+    customOpt.value = 'custom';
+    customOpt.textContent = 'Другое';
+    topicSel.appendChild(customOpt);
+    topicSel.value = state.topics.some((t) => t.id === source.topic) ? source.topic : 'custom';
+    topicSel.addEventListener('change', () => updateSourceMeta(source.id, { topic: topicSel.value }));
+
+    const renameBtn = document.createElement('button');
+    renameBtn.type = 'button';
+    renameBtn.className = 'mini-btn';
+    renameBtn.setAttribute('aria-label', 'Переименовать ' + currentName);
+    renameBtn.title = 'Переименовать';
+    renameBtn.appendChild(createSvgIcon('edit'));
+    renameBtn.addEventListener('click', () => {
+      if (info.querySelector('.source-name-edit')) return;
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.className = 'source-name-edit';
+      input.value = currentName;
+      let done = false;
+      const finish = (commit) => {
+        if (done) return;
+        done = true;
+        const val = input.value.trim();
+        if (commit && val && val !== currentName) {
+          updateSourceMeta(source.id, { name: val });
+        } else {
+          input.replaceWith(name);
+        }
+      };
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+        else if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+      });
+      input.addEventListener('blur', () => finish(true));
+      name.replaceWith(input);
+      input.focus();
+      input.select();
+    });
+
     const enabled = source.enabled !== false;
     const toggle = document.createElement('button');
     toggle.type = 'button';
     toggle.className = 'switch-btn' + (enabled ? ' is-on' : '');
     toggle.setAttribute('role', 'switch');
     toggle.setAttribute('aria-checked', enabled ? 'true' : 'false');
-    toggle.setAttribute('aria-label', (enabled ? 'Выключить ' : 'Включить ') + name.textContent);
+    toggle.setAttribute('aria-label', (enabled ? 'Выключить ' : 'Включить ') + currentName);
     const thumb = document.createElement('span');
     thumb.className = 'switch-thumb';
     toggle.appendChild(thumb);
     toggle.addEventListener('click', () => toggleSource(source.id, !enabled));
-    controls.appendChild(toggle);
+    controls.append(topicSel, renameBtn, toggle);
     if (!state.catalog.some((entry) => entry.id === source.id)) {
       const remove = document.createElement('button');
       remove.type = 'button';
       remove.className = 'delete-btn';
-      remove.setAttribute('aria-label', 'Удалить ' + name.textContent);
+      remove.setAttribute('aria-label', 'Удалить ' + currentName);
       remove.appendChild(createSvgIcon('trash'));
       remove.addEventListener('click', () => deleteSource(source.id));
       controls.appendChild(remove);
@@ -2895,6 +3376,7 @@ function showSettingsScreen(subId = null, { animate = true, direction = 1 } = {}
   if (els.sourcesTitle) {
     els.sourcesTitle.textContent = desktop ? 'Настройки' : (isSub ? SETTINGS_SUBSCREENS[resolvedSub] : 'Настройки');
   }
+  updateFeedPrefsUi();
   if (els.btnSourcesBackLabel) {
     els.btnSourcesBackLabel.textContent = (!desktop && isSub)
       ? 'Настройки'
@@ -3006,6 +3488,8 @@ function openSourcesSheet(initialSub = null) {
     : (desktop ? 'topics' : null);
   state.savedScrollY = window.scrollY;
   els.sourceFeedback.hidden = true;
+  if (els.backupFeedback) els.backupFeedback.hidden = true;
+  updateFeedPrefsUi();
   renderPriorityList();
   renderSourcesList();
   renderHistoryList();
@@ -3696,6 +4180,7 @@ function bindProfileEvents() {
 function startApp() {
   initTheme();
   applyReaderFontSize(state.fontSize);
+  updateFeedPrefsUi();
   bindEvents();
   attachSwipeBack(els.readerSheet);
   attachSwipeBack(els.sourcesSheet);
