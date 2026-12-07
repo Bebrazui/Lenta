@@ -1,2 +1,3 @@
 * text=auto
+*.woff2 -text
 dist/ota/** -text

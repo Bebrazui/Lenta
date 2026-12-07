@@ -119,7 +119,20 @@ const webVersion = Number(process.argv[2]);
 
 const sha256 = (p) => crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
 
-const webFiles = ['index.html', 'styles.css', 'app.js', 'icon.svg', 'manifest.webmanifest', 'catalog.json'];
+const webFiles = [
+  'index.html',
+  'styles.css',
+  'app.js',
+  'icon.svg',
+  'manifest.webmanifest',
+  'catalog.json',
+  'fonts/arimo-cyrillic.woff2',
+  'fonts/arimo-cyrillic-ext.woff2',
+  'fonts/arimo-latin.woff2',
+  'fonts/arimo-latin-ext.woff2',
+  'fonts/unbounded-cyrillic.woff2',
+  'fonts/unbounded-latin.woff2',
+];
 const files = {};
 for (const name of webFiles) {
   const full = path.join('dist/ota/www', name);

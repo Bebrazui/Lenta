@@ -92,6 +92,12 @@ public final class LocalHttpServer {
         ALLOWED_OTA_FILES.add("icon.svg");
         ALLOWED_OTA_FILES.add("manifest.webmanifest");
         ALLOWED_OTA_FILES.add("catalog.json");
+        ALLOWED_OTA_FILES.add("fonts/arimo-cyrillic.woff2");
+        ALLOWED_OTA_FILES.add("fonts/arimo-cyrillic-ext.woff2");
+        ALLOWED_OTA_FILES.add("fonts/arimo-latin.woff2");
+        ALLOWED_OTA_FILES.add("fonts/arimo-latin-ext.woff2");
+        ALLOWED_OTA_FILES.add("fonts/unbounded-cyrillic.woff2");
+        ALLOWED_OTA_FILES.add("fonts/unbounded-latin.woff2");
     }
 
     private static final class CachedFeed {
@@ -1031,7 +1037,9 @@ public final class LocalHttpServer {
                     if (!actualSha.equals(expectedSha)) {
                         throw new Exception("Ошибка проверки контрольной суммы: " + name);
                     }
-                    writeFileQuiet(new File(otaStagingDir, name), fileRes.body);
+                    File stagedFile = new File(otaStagingDir, name);
+                    if (stagedFile.getParentFile() != null) stagedFile.getParentFile().mkdirs();
+                    writeFileQuiet(stagedFile, fileRes.body);
                 }
 
                 for (String name : ALLOWED_OTA_FILES) {
@@ -1039,7 +1047,9 @@ public final class LocalHttpServer {
                     if (staged.exists()) {
                         try (FileInputStream fis = new FileInputStream(staged)) {
                             byte[] data = readAllBytes(fis, 2 * 1024 * 1024);
-                            writeFileQuiet(new File(otaWwwDir, name), data);
+                            File destFile = new File(otaWwwDir, name);
+                            if (destFile.getParentFile() != null) destFile.getParentFile().mkdirs();
+                            writeFileQuiet(destFile, data);
                         }
                     }
                 }
@@ -1125,6 +1135,7 @@ public final class LocalHttpServer {
         if (p.endsWith(".webmanifest")) return "application/manifest+json; charset=utf-8";
         if (p.endsWith(".svg")) return "image/svg+xml";
         if (p.endsWith(".png")) return "image/png";
+        if (p.endsWith(".woff2")) return "font/woff2";
         return "application/octet-stream";
     }
 

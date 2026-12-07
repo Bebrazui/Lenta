@@ -1,9 +1,9 @@
 {
-  "webVersion": 1796639767,
-  "apkVersionCode": 4,
-  "apkVersionName": "1.3",
+  "webVersion": 1796641661,
+  "apkVersionCode": 5,
+  "apkVersionName": "1.4",
   "apkUrl": "Lenta.apk",
-  "apkSha256": "3f6777c6808b71cecc8727b45a0c690e9814db06a7ebe20fd90bece68e5cb5a3",
+  "apkSha256": "3448888d4ba2d82e46834620304c820a68d3d2cebea05f249256b155cc201993",
   "files": {
     "index.html": {
       "url": "www/index.html",
@@ -11,7 +11,7 @@
     },
     "styles.css": {
       "url": "www/styles.css",
-      "sha256": "bd6d1619d996e3aca69d7fae9794fe4f7a7afe23a79ae931e84660f2c4ada2c6"
+      "sha256": "800e1cb96c45060440f6470fdaca96c8eb7f4c8445de0b2ef9c74a82e29c5368"
     },
     "app.js": {
       "url": "www/app.js",
@@ -28,6 +28,30 @@
     "catalog.json": {
       "url": "www/catalog.json",
       "sha256": "d2588397c1d8364ba20348dc543d1db4c0072340a851d5cbc3b91d59180ef732"
+    },
+    "fonts/arimo-cyrillic.woff2": {
+      "url": "www/fonts/arimo-cyrillic.woff2",
+      "sha256": "12a472a87e335eda68eca7c1af94e564f09df8b53118560fa64c823b8bba1ee2"
+    },
+    "fonts/arimo-cyrillic-ext.woff2": {
+      "url": "www/fonts/arimo-cyrillic-ext.woff2",
+      "sha256": "116c8243fb4f477a5e0f6e0b7054eb36be978a33ac9dcf21dcbdd43a74b2d024"
+    },
+    "fonts/arimo-latin.woff2": {
+      "url": "www/fonts/arimo-latin.woff2",
+      "sha256": "6a22ce0b2709c7e856a8bd9bbf31b0f7695caeeeb03915b0212d6d959e9bc1b9"
+    },
+    "fonts/arimo-latin-ext.woff2": {
+      "url": "www/fonts/arimo-latin-ext.woff2",
+      "sha256": "6cf5e4f8fef6852b53daaca585a370ec7adf5df077c2f714425c7c20ae9f59f1"
+    },
+    "fonts/unbounded-cyrillic.woff2": {
+      "url": "www/fonts/unbounded-cyrillic.woff2",
+      "sha256": "e30bf6a6063b6a47232bbd657e24c7cf4fdaf76fc2c50d92d9ee63e2ad2087cf"
+    },
+    "fonts/unbounded-latin.woff2": {
+      "url": "www/fonts/unbounded-latin.woff2",
+      "sha256": "22f9b928aa3928a896340422b54d690fbb5875c30eae4c106f029c61f2289fd6"
     }
   }
 }
