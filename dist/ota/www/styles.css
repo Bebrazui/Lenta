@@ -389,7 +389,11 @@ img {
   border-radius: var(--radius-sm);
   background-color: var(--bg-active);
   transform: scale(1);
-  transition: transform 110ms cubic-bezier(0.2, 0, 0, 1);
+  transition: transform 110ms cubic-bezier(0.2, 0, 0, 1), background-color 220ms ease;
+}
+
+[data-theme="light"] .seg-thumb-fill {
+  background-color: var(--bg-card);
 }
 
 .segmented-control[data-tab="time"] .seg-thumb,
@@ -456,6 +460,14 @@ img {
   .topbar.is-scrolled .segmented-control,
   .topbar.is-scrolled .brand-cluster #btn-refresh {
     background-color: var(--bg-hover);
+  }
+
+  .topbar.is-scrolled .seg-thumb-fill {
+    background-color: var(--bg-page);
+  }
+
+  [data-theme="light"] .topbar.is-scrolled .seg-thumb-fill {
+    background-color: var(--bg-card);
   }
 }
 
