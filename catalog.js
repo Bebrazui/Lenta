@@ -1,0 +1,143 @@
+'use strict';
+
+const TOPICS = [
+  { id: 'ai', label: 'ИИ и нейросети' },
+  { id: 'electronics', label: 'Электроника и железо' },
+  { id: 'dev', label: 'Разработка и IT' },
+  { id: 'soft', label: 'Софт и безопасность' },
+  { id: 'science', label: 'Наука' },
+  { id: 'world', label: 'Мир и экономика' },
+  { id: 'games', label: 'Игры и медиа' },
+];
+
+const CATALOG_SOURCES = [
+  {
+    id: 'neurohive',
+    name: 'Neurohive',
+    kind: 'rss',
+    topic: 'ai',
+    url: 'https://neurohive.io/ru/feed/',
+  },
+  {
+    id: 'habr_ai',
+    name: 'Хабр ИИ',
+    kind: 'rss',
+    topic: 'ai',
+    url: 'https://habr.com/ru/rss/hub/artificial_intelligence/all/?fl=ru',
+  },
+  {
+    id: 'tg_neurohive',
+    name: 'Neurohive Telegram',
+    kind: 'telegram',
+    handle: 'neurohive',
+    topic: 'ai',
+    url: 'https://t.me/s/neurohive',
+  },
+  {
+    id: 'habr_electronics',
+    name: 'Хабр Электроника',
+    kind: 'rss',
+    topic: 'electronics',
+    url: 'https://habr.com/ru/rss/hub/electronics/all/?fl=ru',
+  },
+  {
+    id: '3dnews',
+    name: '3DNews',
+    kind: 'rss',
+    topic: 'electronics',
+    url: 'https://3dnews.ru/news/rss/',
+  },
+  {
+    id: 'tg_rozetked',
+    name: 'Rozetked',
+    kind: 'telegram',
+    handle: 'rozetked',
+    topic: 'electronics',
+    url: 'https://t.me/s/rozetked',
+  },
+  {
+    id: 'habr',
+    name: 'Хабр',
+    kind: 'rss',
+    topic: 'dev',
+    url: 'https://habr.com/ru/rss/articles/?fl=ru',
+  },
+  {
+    id: 'tproger',
+    name: 'Tproger',
+    kind: 'rss',
+    topic: 'dev',
+    url: 'https://tproger.ru/feed/',
+  },
+  {
+    id: 'tg_skillbox',
+    name: 'Skillbox Media',
+    kind: 'telegram',
+    handle: 'skillboxmedia',
+    topic: 'dev',
+    url: 'https://t.me/s/skillboxmedia',
+  },
+  {
+    id: 'theverge',
+    name: 'The Verge',
+    kind: 'rss',
+    topic: 'dev',
+    url: 'https://www.theverge.com/rss/index.xml',
+  },
+  {
+    id: 'comss',
+    name: 'Comss',
+    kind: 'rss',
+    topic: 'soft',
+    url: 'https://www.comss.ru/rss.php',
+  },
+  {
+    id: 'nplus1',
+    name: 'N+1',
+    kind: 'rss',
+    topic: 'science',
+    url: 'https://nplus1.ru/rss',
+  },
+  {
+    id: 'tg_rbc_news',
+    name: 'РБК',
+    kind: 'telegram',
+    handle: 'rbc_news',
+    topic: 'world',
+    url: 'https://t.me/s/rbc_news',
+  },
+  {
+    id: 'tg_tass_agency',
+    name: 'ТАСС',
+    kind: 'telegram',
+    handle: 'tass_agency',
+    topic: 'world',
+    url: 'https://t.me/s/tass_agency',
+  },
+  {
+    id: 'meduza',
+    name: 'Meduza',
+    kind: 'rss',
+    topic: 'world',
+    url: 'https://meduza.io/rss/all',
+  },
+  {
+    id: 'bbc',
+    name: 'BBC World',
+    kind: 'rss',
+    topic: 'world',
+    url: 'https://feeds.bbci.co.uk/news/world/rss.xml',
+  },
+  {
+    id: 'dtf',
+    name: 'DTF',
+    kind: 'rss',
+    topic: 'games',
+    url: 'https://dtf.ru/rss/all',
+  },
+];
+
+module.exports = {
+  TOPICS,
+  CATALOG_SOURCES,
+};

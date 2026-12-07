@@ -1,0 +1,19 @@
+{
+  "name": "Лента новостей",
+  "short_name": "Лента",
+  "description": "Мобильный ридер новостей из RSS и Telegram-каналов",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f6f5f0",
+  "theme_color": "#f6f5f0",
+  "lang": "ru",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

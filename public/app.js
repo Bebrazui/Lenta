@@ -1,0 +1,2413 @@
+'use strict';
+
+const STORAGE_THEME = 'news_theme_v1';
+const STORAGE_FONT_SIZE = 'news_reader_font_v1';
+const STORAGE_BOOKMARKS = 'news_bookmarks_v1';
+const STORAGE_READ = 'news_read_v1';
+const STORAGE_HISTORY = 'news_history_v1';
+const STORAGE_FEED_CACHE = 'news_feed_cache_v1';
+const STORAGE_CATALOG_CACHE = 'news_catalog_cache_v1';
+const STORAGE_SOURCES_CACHE = 'news_sources_cache_v1';
+const AUTO_REFRESH_MS = 5 * 60 * 1000;
+
+const state = {
+  items: [],
+  sources: [],
+  errors: [],
+  updatedAt: 0,
+  activeFilter: 'all',
+  searchQuery: '',
+  historyQuery: '',
+  loading: false,
+  sourcesDirty: false,
+  savedScrollY: 0,
+  bookmarks: loadJsonStorage(STORAGE_BOOKMARKS, []),
+  readIds: new Set(loadJsonStorage(STORAGE_READ, [])),
+  history: loadJsonStorage(STORAGE_HISTORY, []),
+  sourceAvatars: new Map(),
+  currentArticle: null,
+  fontSize: Number(localStorage.getItem(STORAGE_FONT_SIZE)) || 18,
+};
+
+function syncSourceAvatars(items) {
+  if (!Array.isArray(items)) return;
+  for (const item of items) {
+    if (item && item.sourceId && item.sourceAvatar && !state.sourceAvatars.has(item.sourceId)) {
+      state.sourceAvatars.set(item.sourceId, item.sourceAvatar);
+    }
+  }
+}
+
+const cachedFeed = loadJsonStorage(STORAGE_FEED_CACHE, null);
+if (cachedFeed && Array.isArray(cachedFeed.items)) {
+  state.items = cachedFeed.items;
+  state.updatedAt = Number(cachedFeed.updatedAt) || 0;
+  syncSourceAvatars(state.items);
+}
+
+const els = {
+  metaThemeColor: document.getElementById('meta-theme-color'),
+  feedUpdated: document.getElementById('feed-updated'),
+  btnSearchToggle: document.getElementById('btn-search-toggle'),
+  btnSources: document.getElementById('btn-sources'),
+  btnTheme: document.getElementById('btn-theme'),
+  btnRefresh: document.getElementById('btn-refresh'),
+  searchBar: document.getElementById('search-bar'),
+  searchInput: document.getElementById('search-input'),
+  btnSearchClear: document.getElementById('btn-search-clear'),
+  filterStrip: document.getElementById('filter-strip'),
+  errorsBanner: document.getElementById('errors-banner'),
+  feedList: document.getElementById('feed-list'),
+  readerSheet: document.getElementById('reader-sheet'),
+  readerScroll: document.getElementById('reader-scroll'),
+  btnReaderClose: document.getElementById('btn-reader-close'),
+  btnFontDec: document.getElementById('btn-font-dec'),
+  btnFontInc: document.getElementById('btn-font-inc'),
+  btnReaderBookmark: document.getElementById('btn-reader-bookmark'),
+  btnReaderExternal: document.getElementById('btn-reader-external'),
+  readerMeta: document.getElementById('reader-meta'),
+  readerTitle: document.getElementById('reader-title'),
+  readerGallery: document.getElementById('reader-gallery'),
+  readerText: document.getElementById('reader-text'),
+  readerAlbum: document.getElementById('reader-album'),
+  readerFooter: document.getElementById('reader-footer'),
+  sourcesSheet: document.getElementById('sources-sheet'),
+  sourcesScroll: document.getElementById('sources-scroll'),
+  btnSourcesClose: document.getElementById('btn-sources-close'),
+  addSourceForm: document.getElementById('add-source-form'),
+  sourceInput: document.getElementById('source-input'),
+  sourceNameInput: document.getElementById('source-name-input'),
+  btnAddSource: document.getElementById('btn-add-source'),
+  sourceFeedback: document.getElementById('source-feedback'),
+  sourcesList: document.getElementById('sources-list'),
+  historySearchInput: document.getElementById('history-search-input'),
+  btnHistoryClear: document.getElementById('btn-history-clear'),
+  historyList: document.getElementById('history-list'),
+  otaPanel: document.getElementById('ota-panel'),
+  otaVersionText: document.getElementById('ota-version-text'),
+  otaUrlInput: document.getElementById('ota-url-input'),
+  btnOtaSave: document.getElementById('btn-ota-save'),
+  btnOtaCheck: document.getElementById('btn-ota-check'),
+  btnOtaReload: document.getElementById('btn-ota-reload'),
+  btnOtaInstallApk: document.getElementById('btn-ota-install-apk'),
+  otaFeedback: document.getElementById('ota-feedback'),
+};
+
+function loadJsonStorage(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function saveJsonStorage(key, value) {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* storage quota */ }
+}
+
+function updateFeedTimestamp(timestamp) {
+  state.updatedAt = Number(timestamp) || Date.now();
+}
+
+function persistFeedCache() {
+  if (!state.items.length) return;
+  saveJsonStorage(STORAGE_FEED_CACHE, { items: state.items.slice(0, 300), updatedAt: state.updatedAt || Date.now() });
+}
+
+function applyTheme(theme) {
+  document.documentElement.setAttribute('data-theme', theme);
+  els.metaThemeColor.setAttribute('content', theme === 'dark' ? '#0e0e0e' : '#f5f5f5');
+  if (window.LentaNative && typeof window.LentaNative.setThemeDark === 'function') {
+    window.LentaNative.setThemeDark(theme === 'dark');
+  }
+}
+
+function initTheme() {
+  const saved = localStorage.getItem(STORAGE_THEME);
+  if (saved === 'dark' || saved === 'light') {
+    applyTheme(saved);
+    return;
+  }
+  applyTheme('dark');
+}
+
+function toggleTheme() {
+  const current = document.documentElement.getAttribute('data-theme');
+  const next = current === 'dark' ? 'light' : 'dark';
+  localStorage.setItem(STORAGE_THEME, next);
+  applyTheme(next);
+}
+
+function applyReaderFontSize(size) {
+  const clamped = Math.max(15, Math.min(24, size));
+  state.fontSize = clamped;
+  document.documentElement.style.setProperty('--reader-font-size', `${clamped}px`);
+  localStorage.setItem(STORAGE_FONT_SIZE, String(clamped));
+}
+
+function proxyImageUrl(rawUrl) {
+  return `/api/image?url=${encodeURIComponent(rawUrl)}`;
+}
+
+function createAvatarImg(url, className = 'avatar-img') {
+  const img = document.createElement('img');
+  img.className = className;
+  img.alt = '';
+  img.loading = 'lazy';
+  img.decoding = 'async';
+  attachSmartImage(img, url, null, { onAllFail: () => img.remove() });
+  return img;
+}
+
+function appendSourceIcon(container, source, preferredAvatarUrl = '') {
+  const avatarUrl = preferredAvatarUrl || (source && source.id ? state.sourceAvatars.get(source.id) : '') || '';
+  const fallbackFavicon = () => {
+    if (!source || !source.url) {
+      return createSvgIcon(source && source.kind === 'telegram' ? 'telegram' : 'rss');
+    }
+    const icon = document.createElement('img');
+    icon.className = 'source-icon';
+    icon.alt = '';
+    icon.loading = 'lazy';
+    icon.decoding = 'async';
+    icon.src = `/api/source-icon?url=${encodeURIComponent(source.url)}`;
+    icon.addEventListener('error', () => {
+      icon.replaceWith(createSvgIcon(source.kind === 'telegram' ? 'telegram' : 'rss'));
+    }, { once: true });
+    return icon;
+  };
+
+  if (avatarUrl) {
+    const avatar = document.createElement('img');
+    avatar.className = 'source-avatar';
+    avatar.alt = '';
+    avatar.loading = 'lazy';
+    avatar.decoding = 'async';
+    attachSmartImage(avatar, avatarUrl, null, {
+      onAllFail: () => avatar.replaceWith(fallbackFavicon()),
+    });
+    container.appendChild(avatar);
+    return;
+  }
+
+  container.appendChild(fallbackFavicon());
+}
+
+function createSvgIcon(name) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.classList.add('ico');
+  svg.setAttribute('viewBox', '0 0 16 16');
+  svg.setAttribute('aria-hidden', 'true');
+
+  if (name === 'bookmark' || name === 'bookmark-filled') {
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', 'M4 2.5h8a.5.5 0 0 1 .5.5v10.5L8 10.8l-4.5 2.7V3a.5.5 0 0 1 .5-.5Z');
+    if (name === 'bookmark-filled') path.setAttribute('fill', 'currentColor');
+    svg.appendChild(path);
+  } else if (name === 'telegram') {
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', 'M14 3.2 2 8l4.2 1.4L12 5.2 7.6 10v3.2l2.1-2.1 2.5 1.4L14 3.2Z');
+    svg.appendChild(path);
+  } else if (name === 'rss') {
+    for (const d of ['M3 7.5A5.5 5.5 0 0 1 8.5 13', 'M3 3.5A9.5 9.5 0 0 1 12.5 13']) {
+      const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      p.setAttribute('d', d);
+      svg.appendChild(p);
+    }
+    const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    c.setAttribute('cx', '3.5');
+    c.setAttribute('cy', '12.5');
+    c.setAttribute('r', '0.9');
+    c.setAttribute('fill', 'currentColor');
+    svg.appendChild(c);
+  } else if (name === 'trash') {
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', 'M2.5 4h11M6 4V2.5h4V4M4.5 4l.7 9.5h5.6L11.5 4');
+    svg.appendChild(path);
+  }
+
+  return svg;
+}
+
+function formatRelativeTime(timestamp) {
+  if (!timestamp) return '';
+  const diffSec = Math.floor((Date.now() - timestamp) / 1000);
+  if (diffSec < 60) return 'только что';
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin} мин назад`;
+  const diffHours = Math.floor(diffMin / 60);
+  if (diffHours < 24) return `${diffHours} ч назад`;
+  const date = new Date(timestamp);
+  return date.toLocaleDateString('ru-RU', {
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+function isBookmarked(itemId) {
+  return state.bookmarks.some((b) => b.id === itemId);
+}
+
+function haptic(ms = 8) {
+  if (window.LentaNative && typeof window.LentaNative.vibrate === 'function') {
+    window.LentaNative.vibrate(ms);
+    return;
+  }
+  if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+    navigator.vibrate(ms);
+  }
+}
+
+function toggleBookmark(item) {
+  haptic(8);
+  const idx = state.bookmarks.findIndex((b) => b.id === item.id);
+  if (idx >= 0) {
+    state.bookmarks.splice(idx, 1);
+  } else {
+    state.bookmarks.unshift(item);
+  }
+  saveJsonStorage(STORAGE_BOOKMARKS, state.bookmarks);
+}
+
+function canonicalArticleKey(item) {
+  if (!item) return '';
+  if (item.link) {
+    try {
+      const u = new URL(item.link);
+      for (const p of [...u.searchParams.keys()]) {
+        if (p.startsWith('utm_') || p === 'from') u.searchParams.delete(p);
+      }
+      return `${u.origin}${u.pathname.replace(/\/$/, '')}${u.search}`;
+    } catch { /* fallback to id */ }
+  }
+  return item.id || '';
+}
+
+function isItemRead(item) {
+  if (!item) return false;
+  if (state.readIds.has(item.id)) return true;
+  const linkKey = canonicalArticleKey(item);
+  return Boolean(linkKey && state.readIds.has(linkKey));
+}
+
+function markAsRead(item) {
+  const id = typeof item === 'string' ? item : item?.id;
+  const linkKey = typeof item === 'object' ? canonicalArticleKey(item) : '';
+  let changed = false;
+  if (id && !state.readIds.has(id)) {
+    state.readIds.add(id);
+    changed = true;
+  }
+  if (linkKey && !state.readIds.has(linkKey)) {
+    state.readIds.add(linkKey);
+    changed = true;
+  }
+  if (!changed) return;
+  const arr = Array.from(state.readIds).slice(-1200);
+  state.readIds = new Set(arr);
+  saveJsonStorage(STORAGE_READ, arr);
+}
+
+function recordHistory(item, extraArticle = null) {
+  if (!item || !item.id) return;
+  const existingIdx = state.history.findIndex((entry) => entry.id === item.id);
+  const existing = existingIdx >= 0 ? state.history[existingIdx] : null;
+  const cachedEntry = {
+    ...(existing || {}),
+    ...item,
+    paragraphs:
+      extraArticle?.paragraphs?.length
+        ? extraArticle.paragraphs
+        : existing?.paragraphs?.length
+          ? existing.paragraphs
+          : item.paragraphs || [],
+    images:
+      extraArticle?.images?.length
+        ? Array.from(new Set([...(item.images || []), ...extraArticle.images]))
+        : existing?.images?.length
+          ? existing.images
+          : item.images || [],
+    authorAvatar: extraArticle?.authorAvatar || existing?.authorAvatar || item.authorAvatar || '',
+    sourceAvatar: existing?.sourceAvatar || item.sourceAvatar || state.sourceAvatars.get(item.sourceId) || '',
+    viewedAt: existing && extraArticle ? existing.viewedAt : Date.now(),
+  };
+  if (existingIdx >= 0) state.history.splice(existingIdx, 1);
+  state.history.unshift(cachedEntry);
+  state.history = state.history.slice(0, 500);
+  saveJsonStorage(STORAGE_HISTORY, state.history);
+}
+
+function clearHistory() {
+  haptic(10);
+  state.history = [];
+  state.readIds = new Set();
+  saveJsonStorage(STORAGE_HISTORY, []);
+  saveJsonStorage(STORAGE_READ, []);
+  renderHistoryList();
+  renderFeed();
+}
+
+function formatHistoryDateTime(timestamp) {
+  if (!timestamp) return '';
+  return new Date(timestamp).toLocaleString('ru-RU', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+function renderHistoryList() {
+  if (!els.historyList) return;
+  els.historyList.replaceChildren();
+  const q = state.historyQuery.trim().toLowerCase();
+  const list = q
+    ? state.history.filter((entry) => {
+        const hay = `${entry.title || ''} ${entry.summary || ''} ${entry.sourceName || ''} ${(entry.paragraphs || []).join(' ')}`.toLowerCase();
+        return hay.includes(q);
+      })
+    : state.history;
+
+  if (list.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'history-empty';
+    empty.textContent = q ? 'По запросу ничего не найдено.' : 'История просмотра пуста.';
+    els.historyList.appendChild(empty);
+    return;
+  }
+
+  for (const entry of list.slice(0, 120)) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'history-item';
+
+    const title = document.createElement('div');
+    title.className = 'history-title';
+    title.textContent = entry.title || 'Без заголовка';
+
+    const meta = document.createElement('div');
+    meta.className = 'history-meta';
+    meta.textContent = `${entry.sourceName || 'Источник'} · ${formatHistoryDateTime(entry.viewedAt)}`;
+
+    btn.append(title, meta);
+    btn.addEventListener('click', () => {
+      openArticle(entry, null, { fromHistory: true });
+    });
+    els.historyList.appendChild(btn);
+  }
+}
+
+function getFilteredItems() {
+  let list = state.activeFilter === 'saved' ? state.bookmarks : state.items;
+
+  if (state.activeFilter === 'photos') {
+    list = list.filter((item) => Boolean(item.image));
+  } else if (state.activeFilter !== 'all' && state.activeFilter !== 'saved') {
+    list = list.filter((item) => item.sourceId === state.activeFilter);
+  }
+
+  const q = state.searchQuery.trim().toLowerCase();
+  if (q) {
+    list = list.filter((item) => {
+      const hay = `${item.title} ${item.summary} ${item.sourceName}`.toLowerCase();
+      return hay.includes(q);
+    });
+  }
+
+  return list;
+}
+
+function renderFilterStrip() {
+  els.filterStrip.replaceChildren();
+
+  const chips = [
+    { id: 'all', label: 'Все' },
+    { id: 'photos', label: 'С фото' },
+    { id: 'saved', label: `Закладки (${state.bookmarks.length})` },
+  ];
+
+  for (const src of state.sources) {
+    if (src.enabled === false) continue;
+    chips.push({
+      id: src.id,
+      label: src.name || src.handle || src.url,
+    });
+  }
+
+  for (const chip of chips) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `filter-chip${state.activeFilter === chip.id ? ' is-active' : ''}`;
+    btn.textContent = chip.label;
+    btn.addEventListener('click', () => {
+      state.activeFilter = chip.id;
+      renderFilterStrip();
+      renderFeed();
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    });
+    els.filterStrip.appendChild(btn);
+  }
+}
+
+function renderErrors() {
+  if (!state.errors || state.errors.length === 0) {
+    els.errorsBanner.hidden = true;
+    els.errorsBanner.textContent = '';
+    return;
+  }
+  const names = state.errors.map((e) => `${e.sourceName} (${e.message})`).join('; ');
+  els.errorsBanner.textContent = `Не загрузились источники: ${names}`;
+  els.errorsBanner.hidden = false;
+}
+
+function renderSkeletons() {
+  els.feedList.replaceChildren();
+  for (let i = 0; i < 4; i++) {
+    const card = document.createElement('div');
+    card.className = 'skeleton-card';
+    const media = document.createElement('div');
+    media.className = 'skeleton-media';
+    const lines = document.createElement('div');
+    lines.className = 'skeleton-lines';
+    const l1 = document.createElement('div');
+    l1.className = 'skeleton-line';
+    const l2 = document.createElement('div');
+    l2.className = 'skeleton-line short';
+    lines.append(l1, l2);
+    card.append(media, lines);
+    els.feedList.appendChild(card);
+  }
+}
+
+function attachSmartImage(img, rawUrl, containerEl, { onAllFail } = {}) {
+  const isNative = Boolean(window.LentaNative);
+  const needsProxy = isNative || /(?:telesco\.pe|telegram-cdn\.org|telegram\.org)/i.test(rawUrl);
+
+  const markReady = (instant = false) => {
+    if (instant) img.style.transition = 'none';
+    img.classList.add('is-ready');
+    if (containerEl) containerEl.classList.remove('is-loading');
+  };
+
+  img.addEventListener('load', () => markReady(false), { once: true });
+  img.addEventListener('error', () => {
+    if (!needsProxy && img.dataset.proxied !== '1') {
+      img.dataset.proxied = '1';
+      img.src = proxyImageUrl(rawUrl);
+      return;
+    }
+    if (containerEl) containerEl.classList.remove('is-loading');
+    if (onAllFail) onAllFail();
+  });
+
+  if (needsProxy) {
+    img.dataset.proxied = '1';
+    img.src = proxyImageUrl(rawUrl);
+  } else {
+    img.referrerPolicy = 'no-referrer';
+    img.src = rawUrl;
+  }
+
+  if (img.complete && img.naturalWidth > 0) {
+    markReady(true);
+  } else if (containerEl) {
+    containerEl.classList.add('is-loading');
+  }
+}
+
+function createNewsCard(item, isLead) {
+  const card = document.createElement('article');
+  card.className = 'news-card';
+  card.dataset.canonicalKey = canonicalArticleKey(item);
+  if (isLead) card.classList.add('is-lead');
+  if (isItemRead(item)) card.classList.add('is-read');
+
+  if (item.image) {
+    const media = document.createElement('div');
+    media.className = 'card-media';
+    const img = document.createElement('img');
+    img.alt = item.title;
+    img.decoding = 'async';
+    if (!isLead) img.loading = 'lazy';
+    attachSmartImage(img, item.image, media, { onAllFail: () => media.remove() });
+    media.appendChild(img);
+    card.appendChild(media);
+  }
+
+  const body = document.createElement('div');
+  body.className = 'card-body';
+
+  const metaTop = document.createElement('div');
+  metaTop.className = 'card-meta-top';
+
+  const sourceLabel = document.createElement('span');
+  sourceLabel.className = 'source-label';
+  const source = state.sources.find((entry) => entry.id === item.sourceId) || state.catalog.find((entry) => entry.id === item.sourceId) || { id: item.sourceId, kind: item.sourceKind };
+  appendSourceIcon(sourceLabel, source, item.sourceAvatar || '');
+  const sourceText = document.createElement('span');
+  sourceText.textContent = item.sourceName;
+  sourceLabel.appendChild(sourceText);
+
+  metaTop.appendChild(sourceLabel);
+  if (item.author && item.author !== item.sourceName) {
+    const authorChip = document.createElement('span');
+    authorChip.className = 'card-author-chip';
+    if (item.authorAvatar) {
+      authorChip.appendChild(createAvatarImg(item.authorAvatar));
+    }
+    const authorName = document.createElement('span');
+    authorName.textContent = item.author;
+    authorChip.appendChild(authorName);
+    metaTop.appendChild(authorChip);
+  }
+  body.appendChild(metaTop);
+
+  const titleEl = document.createElement('h2');
+  titleEl.className = 'card-title';
+  titleEl.textContent = item.title;
+  body.appendChild(titleEl);
+
+  if (item.summary) {
+    const summaryEl = document.createElement('p');
+    summaryEl.className = 'card-summary';
+    summaryEl.textContent = item.summary;
+    body.appendChild(summaryEl);
+  }
+
+  const footer = document.createElement('div');
+  footer.className = 'card-footer';
+
+  const timeEl = document.createElement('span');
+  timeEl.className = 'card-time';
+  timeEl.textContent = formatRelativeTime(item.publishedAt);
+
+  const saved = isBookmarked(item.id);
+  const bmBtn = document.createElement('button');
+  bmBtn.type = 'button';
+  bmBtn.className = `bookmark-btn${saved ? ' is-saved' : ''}`;
+  bmBtn.setAttribute('aria-label', saved ? 'Убрать из закладок' : 'Сохранить в закладки');
+  bmBtn.appendChild(createSvgIcon(saved ? 'bookmark-filled' : 'bookmark'));
+  bmBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    toggleBookmark(item);
+    const nowSaved = isBookmarked(item.id);
+    bmBtn.classList.toggle('is-saved', nowSaved);
+    bmBtn.replaceChildren(createSvgIcon(nowSaved ? 'bookmark-filled' : 'bookmark'));
+    renderFilterStrip();
+    if (state.activeFilter === 'saved') renderFeed();
+  });
+
+  footer.append(timeEl, bmBtn);
+  body.appendChild(footer);
+  card.appendChild(body);
+
+  card.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('.bookmark-btn')) return;
+    card.classList.add('is-pressing');
+  });
+  const releasePress = () => card.classList.remove('is-pressing');
+  card.addEventListener('pointerup', releasePress);
+  card.addEventListener('pointercancel', releasePress);
+  card.addEventListener('pointerleave', releasePress);
+
+  card.addEventListener('click', () => openArticle(item, card));
+  return card;
+}
+
+const cardPool = new Map();
+
+function getOrCreateNewsCard(item, isLead) {
+  let card = cardPool.get(item.id);
+  if (!card) {
+    card = createNewsCard(item, isLead);
+    cardPool.set(item.id, card);
+    if (cardPool.size > 400) {
+      const oldestKey = cardPool.keys().next().value;
+      cardPool.delete(oldestKey);
+    }
+  } else {
+    card.classList.toggle('is-lead', Boolean(isLead));
+    card.classList.toggle('is-read', isItemRead(item));
+    const bmBtn = card.querySelector('.bookmark-btn');
+    if (bmBtn) {
+      const saved = isBookmarked(item.id);
+      bmBtn.classList.toggle('is-saved', saved);
+      bmBtn.replaceChildren(createSvgIcon(saved ? 'bookmark-filled' : 'bookmark'));
+    }
+  }
+  return card;
+}
+
+function renderFeed({ animate = false } = {}) {
+  const list = getFilteredItems();
+  if (list.length === 0) {
+    els.feedList.replaceChildren();
+    const empty = document.createElement('div');
+    empty.className = 'state-box';
+    empty.textContent =
+      state.activeFilter === 'saved'
+        ? 'Пока нет сохранённых новостей.'
+        : 'Новостей по этому фильтру не найдено.';
+    els.feedList.appendChild(empty);
+    return;
+  }
+
+  const fragment = document.createDocumentFragment();
+  let leadUsed = false;
+  for (const item of list) {
+    const isLead = !leadUsed && Boolean(item.image);
+    if (isLead) leadUsed = true;
+    fragment.appendChild(getOrCreateNewsCard(item, isLead));
+  }
+  els.feedList.replaceChildren(fragment);
+
+  if (animate && typeof els.feedList.animate === 'function' && !prefersReducedMotion()) {
+    els.feedList.animate(
+      [
+        { opacity: 0.35, transform: 'translate3d(0, 8px, 0)' },
+        { opacity: 1, transform: 'translate3d(0, 0, 0)' },
+      ],
+      { duration: 200, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' }
+    );
+  }
+}
+
+function updateReaderBookmarkButton(item) {
+  const saved = isBookmarked(item.id);
+  els.btnReaderBookmark.setAttribute('aria-pressed', saved ? 'true' : 'false');
+  els.btnReaderBookmark.replaceChildren(
+    createSvgIcon(saved ? 'bookmark-filled' : 'bookmark')
+  );
+}
+
+function appendInlineMarkdown(parent, text) {
+  const tokenRe = /\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)|\*\*([^*\n]+)\*\*|__([^_\n]+)__|`([^`\n]+)`|\*([^*\n]+)\*|(https?:\/\/[^\s<>"')]+)/g;
+  let lastIndex = 0;
+  let match;
+  while ((match = tokenRe.exec(text)) !== null) {
+    if (match.index > lastIndex) {
+      parent.appendChild(document.createTextNode(text.slice(lastIndex, match.index)));
+    }
+    if (match[1] && match[2]) {
+      const a = document.createElement('a');
+      a.href = match[2];
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.textContent = match[1];
+      parent.appendChild(a);
+    } else if (match[3] || match[4]) {
+      const strong = document.createElement('strong');
+      strong.textContent = match[3] || match[4];
+      parent.appendChild(strong);
+    } else if (match[5]) {
+      const code = document.createElement('code');
+      code.textContent = match[5];
+      parent.appendChild(code);
+    } else if (match[6]) {
+      const em = document.createElement('em');
+      em.textContent = match[6];
+      parent.appendChild(em);
+    } else if (match[7]) {
+      const a = document.createElement('a');
+      a.href = match[7];
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.textContent = match[7];
+      parent.appendChild(a);
+    }
+    lastIndex = tokenRe.lastIndex;
+  }
+  if (lastIndex < text.length) {
+    parent.appendChild(document.createTextNode(text.slice(lastIndex)));
+  }
+}
+
+function normalizeImageKey(url) {
+  if (!url) return '';
+  try {
+    const u = new URL(url);
+    return `${u.origin}${u.pathname}`;
+  } catch {
+    return String(url);
+  }
+}
+
+function createReaderFigure(imgUrl, altText) {
+  const fig = document.createElement('figure');
+  fig.className = 'reader-figure';
+  const img = document.createElement('img');
+  img.dataset.rawUrl = imgUrl;
+  img.alt = altText || '';
+  img.loading = 'lazy';
+  img.decoding = 'async';
+  img.addEventListener('load', () => {
+    if (img.naturalWidth > 0 && img.naturalHeight > 0 && img.naturalWidth <= 96 && img.naturalHeight <= 96) {
+      fig.remove();
+      return;
+    }
+    if (img.naturalWidth > 0 && img.naturalWidth < 300) {
+      img.classList.add('is-natural-small');
+    }
+  }, { once: true });
+  attachSmartImage(img, imgUrl, null, { onAllFail: () => fig.remove() });
+  fig.appendChild(img);
+  if (altText && altText.length >= 4) {
+    const cap = document.createElement('figcaption');
+    cap.className = 'reader-figcaption';
+    cap.textContent = altText;
+    fig.appendChild(cap);
+  }
+  return fig;
+}
+
+function renderMarkdownBlocks(container, blocks, { skipLeadUrl = '', onPlacedImage = null } = {}) {
+  container.replaceChildren();
+  let currentList = null;
+  let currentListTag = '';
+  const leadKey = normalizeImageKey(skipLeadUrl);
+  let skippedLeadOnce = false;
+
+  const flushList = () => {
+    if (currentList) {
+      container.appendChild(currentList);
+      currentList = null;
+      currentListTag = '';
+    }
+  };
+
+  for (const rawBlock of blocks) {
+    const block = String(rawBlock || '').trim();
+    if (!block) continue;
+
+    if (block.startsWith('```') && block.endsWith('```') && block.length >= 6) {
+      flushList();
+      const pre = document.createElement('pre');
+      const code = document.createElement('code');
+      code.textContent = block.replace(/^```[a-z0-9_-]*\n?/i, '').replace(/\n?```$/, '');
+      pre.appendChild(code);
+      container.appendChild(pre);
+      continue;
+    }
+
+    const imgMatch = block.match(/^!\[([^\]]*)\]\((https?:\/\/[^)\s]+)\)$/);
+    if (imgMatch) {
+      flushList();
+      const imgUrl = imgMatch[2];
+      const imgKey = normalizeImageKey(imgUrl);
+      if (onPlacedImage) onPlacedImage(imgUrl);
+      if (!skippedLeadOnce && leadKey && imgKey === leadKey) {
+        skippedLeadOnce = true;
+        continue;
+      }
+      container.appendChild(createReaderFigure(imgUrl, imgMatch[1].trim()));
+      continue;
+    }
+
+    const ulMatch = block.match(/^[-*]\s+([\s\S]+)$/);
+    const olMatch = block.match(/^\d+\.\s+([\s\S]+)$/);
+    if (ulMatch || olMatch) {
+      const tag = olMatch ? 'ol' : 'ul';
+      if (!currentList || currentListTag !== tag) {
+        flushList();
+        currentList = document.createElement(tag);
+        currentListTag = tag;
+      }
+      const li = document.createElement('li');
+      appendInlineMarkdown(li, (ulMatch ? ulMatch[1] : olMatch[1]).trim());
+      currentList.appendChild(li);
+      continue;
+    }
+
+    flushList();
+
+    const h2Match = block.match(/^#{1,2}\s+([\s\S]+)$/);
+    const h3Match = block.match(/^#{3,6}\s+([\s\S]+)$/);
+    const quoteMatch = block.match(/^>\s+([\s\S]+)$/);
+
+    if (h2Match) {
+      const h3 = document.createElement('h3');
+      appendInlineMarkdown(h3, h2Match[1].trim());
+      container.appendChild(h3);
+    } else if (h3Match) {
+      const h4 = document.createElement('h4');
+      appendInlineMarkdown(h4, h3Match[1].trim());
+      container.appendChild(h4);
+    } else if (quoteMatch) {
+      const bq = document.createElement('blockquote');
+      appendInlineMarkdown(bq, quoteMatch[1].trim());
+      container.appendChild(bq);
+    } else {
+      const p = document.createElement('p');
+      appendInlineMarkdown(p, block);
+      container.appendChild(p);
+    }
+  }
+  flushList();
+}
+
+function renderReaderMeta(item, fromHistory = false) {
+  els.readerMeta.replaceChildren();
+
+  const srcWrap = document.createElement('span');
+  srcWrap.className = 'reader-meta-chip reader-source';
+  const source = state.sources.find((entry) => entry.id === item.sourceId) || state.catalog.find((entry) => entry.id === item.sourceId) || { id: item.sourceId, kind: item.sourceKind };
+  appendSourceIcon(srcWrap, source, item.sourceAvatar || '');
+  const srcName = document.createElement('span');
+  srcName.textContent = item.sourceName;
+  srcWrap.appendChild(srcName);
+
+  const timeSpan = document.createElement('span');
+  timeSpan.textContent = fromHistory && item.viewedAt
+    ? `Просмотрено: ${formatHistoryDateTime(item.viewedAt)}`
+    : formatRelativeTime(item.publishedAt);
+  els.readerMeta.append(srcWrap, timeSpan);
+
+  if (item.author && item.author !== item.sourceName) {
+    const authorWrap = document.createElement('span');
+    authorWrap.className = 'reader-meta-chip';
+    if (item.authorAvatar) {
+      authorWrap.appendChild(createAvatarImg(item.authorAvatar));
+    }
+    const authorName = document.createElement('span');
+    authorName.textContent = item.author;
+    authorWrap.appendChild(authorName);
+    els.readerMeta.appendChild(authorWrap);
+  }
+}
+
+function renderReaderContent(item, extraArticle, leadAspectRatio = 0, { loadingFull = false, fullError = '' } = {}) {
+  const images =
+    extraArticle && extraArticle.images && extraArticle.images.length > 0
+      ? Array.from(new Set([...(item.images || []), ...extraArticle.images]))
+      : item.images || (item.image ? [item.image] : []);
+
+  const paragraphs =
+    extraArticle && extraArticle.paragraphs && extraArticle.paragraphs.length > 0
+      ? extraArticle.paragraphs
+      : item.paragraphs && item.paragraphs.length > 0
+        ? item.paragraphs
+        : item.summary
+          ? [item.summary]
+          : [];
+
+  const leadUrl = images[0] || '';
+  const existingLeadImg = els.readerGallery.querySelector('img');
+  const preserveLead = Boolean(extraArticle && existingLeadImg && leadUrl && existingLeadImg.dataset.rawUrl === leadUrl);
+
+  if (!preserveLead) {
+    els.readerGallery.replaceChildren();
+    if (leadUrl) {
+      const img = document.createElement('img');
+      img.dataset.rawUrl = leadUrl;
+      img.alt = item.title;
+      if (leadAspectRatio > 0) {
+        img.style.aspectRatio = String(leadAspectRatio);
+      } else {
+        img.loading = 'lazy';
+      }
+      img.addEventListener('load', () => { img.style.aspectRatio = ''; }, { once: true });
+      attachSmartImage(img, leadUrl, null, { onAllFail: () => img.remove() });
+      els.readerGallery.appendChild(img);
+    }
+  } else {
+    while (els.readerGallery.children.length > 1) {
+      els.readerGallery.lastElementChild.remove();
+    }
+  }
+
+  const placedImageKeys = new Set();
+  if (leadUrl) placedImageKeys.add(normalizeImageKey(leadUrl));
+  renderMarkdownBlocks(els.readerText, paragraphs, {
+    skipLeadUrl: leadUrl,
+    onPlacedImage: (u) => placedImageKeys.add(normalizeImageKey(u)),
+  });
+
+  if (els.readerAlbum) {
+    els.readerAlbum.replaceChildren();
+    const extraImages = images.slice(1).filter((u) => !placedImageKeys.has(normalizeImageKey(u)));
+    if (extraImages.length > 0) {
+      els.readerAlbum.classList.toggle('is-single', extraImages.length === 1);
+      els.readerAlbum.hidden = false;
+      for (const imgUrl of extraImages) {
+        const img = document.createElement('img');
+        img.dataset.rawUrl = imgUrl;
+        img.alt = item.title;
+        img.loading = 'lazy';
+        img.decoding = 'async';
+        attachSmartImage(img, imgUrl, null, { onAllFail: () => img.remove() });
+        els.readerAlbum.appendChild(img);
+      }
+    } else {
+      els.readerAlbum.hidden = true;
+    }
+  }
+
+  els.readerFooter.replaceChildren();
+  if (loadingFull) {
+    const note = document.createElement('span');
+    note.className = 'reader-loading-note';
+    note.textContent = 'Загружается полный текст…';
+    els.readerFooter.appendChild(note);
+  } else if (fullError && item.link && item.sourceKind === 'rss' && !item._fullLoaded) {
+    const retryBtn = document.createElement('button');
+    retryBtn.type = 'button';
+    retryBtn.className = 'action-secondary';
+    retryBtn.textContent = 'Повторить загрузку текста';
+    retryBtn.addEventListener('click', () => loadFullArticleIntoReader(item));
+    els.readerFooter.appendChild(retryBtn);
+  }
+
+  if (item.link) {
+    const extLink = document.createElement('a');
+    extLink.href = item.link;
+    extLink.target = '_blank';
+    extLink.rel = 'noopener noreferrer';
+    extLink.className = 'action-secondary';
+    extLink.textContent = 'Открыть оригинал';
+    els.readerFooter.appendChild(extLink);
+  }
+}
+
+async function loadFullArticleIntoReader(item) {
+  if (!item || !item.link || item.sourceKind !== 'rss' || item._fullLoaded) return;
+  try {
+    const res = await fetch(`/api/article?url=${encodeURIComponent(item.link)}`);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Не удалось загрузить статью');
+    if (!data.paragraphs || data.paragraphs.length === 0) {
+      throw new Error('Сайт не отдал полный текст');
+    }
+    item._fullLoaded = true;
+    item.paragraphs = data.paragraphs;
+    if (data.authorAvatar && !item.authorAvatar) {
+      item.authorAvatar = data.authorAvatar;
+    }
+    if (Array.isArray(data.images) && data.images.length > 0) {
+      item.images = Array.from(new Set([...(item.images || []), ...data.images]));
+    }
+    recordHistory(item, data);
+    if (state.currentArticle && state.currentArticle.id === item.id && !els.readerSheet.hidden) {
+      renderReaderMeta(item, state.currentFromHistory);
+      renderReaderContent(item, data, 0, { loadingFull: false });
+    }
+  } catch (err) {
+    if (state.currentArticle && state.currentArticle.id === item.id && !els.readerSheet.hidden) {
+      renderReaderContent(item, null, 0, { loadingFull: false, fullError: err.message });
+    }
+  }
+}
+
+function prefersReducedMotion() {
+  return Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+}
+
+function cancelActiveAnimations() {
+  if (!Array.isArray(state.activeAnims)) return;
+  for (const anim of state.activeAnims) {
+    try { anim.cancel(); } catch { /* ignore */ }
+  }
+  state.activeAnims = [];
+}
+
+function animateCardToReader(cardEl) {
+  cancelActiveAnimations();
+  if (!cardEl || prefersReducedMotion() || typeof els.readerSheet.animate !== 'function') return null;
+
+  const cardRect = cardEl.getBoundingClientRect();
+  if (!cardRect.width || !cardRect.height) return null;
+
+  const cardTitle = cardEl.querySelector('.card-title');
+  const cardTitleRect = cardTitle ? cardTitle.getBoundingClientRect() : null;
+  const cardTitleFont = cardTitle ? parseFloat(getComputedStyle(cardTitle).fontSize) : 0;
+
+  const cardImg = cardEl.querySelector('.card-media img');
+  const cardImgRect = cardImg && cardImg.clientWidth > 0 ? cardImg.getBoundingClientRect() : null;
+
+  return () => {
+    const anims = [];
+    const easeOut = 'cubic-bezier(0.16, 1, 0.3, 1)';
+    const duration = 340;
+
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const top = Math.max(0, cardRect.top);
+    const right = Math.max(0, vw - cardRect.right);
+    const bottom = Math.max(0, vh - cardRect.bottom);
+    const left = Math.max(0, cardRect.left);
+
+    anims.push(
+      els.readerSheet.animate(
+        [
+          { clipPath: `inset(${top}px ${right}px ${bottom}px ${left}px round 16px)` },
+          { clipPath: 'inset(0px 0px 0px 0px round 0px)' },
+        ],
+        { duration: 320, easing: easeOut }
+      )
+    );
+
+    if (cardTitleRect && cardTitleRect.width > 0) {
+      const targetTitleRect = els.readerTitle.getBoundingClientRect();
+      const targetFont = parseFloat(getComputedStyle(els.readerTitle).fontSize) || 24;
+      const dx = cardTitleRect.left - targetTitleRect.left;
+      const dy = cardTitleRect.top - targetTitleRect.top;
+      const fontScale = cardTitleFont > 0 ? Math.max(0.55, Math.min(1, cardTitleFont / targetFont)) : 0.72;
+      anims.push(
+        els.readerTitle.animate(
+          [
+            { transform: `translate3d(${dx}px, ${dy}px, 0) scale(${fontScale})` },
+            { transform: 'translate3d(0, 0, 0) scale(1)' },
+          ],
+          { duration, easing: easeOut }
+        )
+      );
+    }
+
+    const readerFirstImg = els.readerGallery.querySelector('img');
+    if (cardImgRect && readerFirstImg) {
+      const targetImgRect = readerFirstImg.getBoundingClientRect();
+      if (targetImgRect.width > 0 && targetImgRect.height > 0) {
+        const dx = cardImgRect.left - targetImgRect.left;
+        const dy = cardImgRect.top - targetImgRect.top;
+        const sx = cardImgRect.width / targetImgRect.width;
+        const sy = cardImgRect.height / targetImgRect.height;
+        anims.push(
+          readerFirstImg.animate(
+            [
+              { transform: `translate3d(${dx}px, ${dy}px, 0) scale(${sx}, ${sy})` },
+              { transform: 'translate3d(0, 0, 0) scale(1, 1)' },
+            ],
+            { duration, easing: easeOut }
+          )
+        );
+      }
+    }
+
+    for (const el of [els.readerMeta, els.readerText, els.readerFooter]) {
+      if (!el) continue;
+      anims.push(
+        el.animate(
+          [
+            { opacity: 0, transform: 'translate3d(0, 12px, 0)' },
+            { opacity: 1, transform: 'translate3d(0, 0, 0)' },
+          ],
+          { duration: 280, delay: 50, easing: easeOut, fill: 'backwards' }
+        )
+      );
+    }
+
+    state.activeAnims = anims;
+  };
+}
+
+function animateReaderToCard(cardEl, onDone) {
+  cancelActiveAnimations();
+  const scrollTop = els.readerScroll ? els.readerScroll.scrollTop : 0;
+  if (!cardEl || !cardEl.isConnected || prefersReducedMotion() || typeof els.readerSheet.animate !== 'function' || scrollTop > 120) {
+    if (!prefersReducedMotion() && typeof els.readerSheet.animate === 'function') {
+      const anim = els.readerSheet.animate(
+        [
+          { opacity: 1, transform: 'translate3d(0, 0, 0)' },
+          { opacity: 0, transform: 'translate3d(0, 28px, 0)' },
+        ],
+        { duration: 190, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' }
+      );
+      state.activeAnims = [anim];
+      anim.onfinish = () => { anim.cancel(); onDone(); };
+      return;
+    }
+    onDone();
+    return;
+  }
+
+  const cardRect = cardEl.getBoundingClientRect();
+  if (!cardRect.width || cardRect.bottom < 0 || cardRect.top > window.innerHeight) {
+    onDone();
+    return;
+  }
+
+  const ease = 'cubic-bezier(0.22, 1, 0.36, 1)';
+  const duration = 270;
+  const anims = [];
+
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const top = Math.max(0, cardRect.top);
+  const right = Math.max(0, vw - cardRect.right);
+  const bottom = Math.max(0, vh - cardRect.bottom);
+  const left = Math.max(0, cardRect.left);
+
+  const sheetAnim = els.readerSheet.animate(
+    [
+      { clipPath: 'inset(0px 0px 0px 0px round 0px)', opacity: 1 },
+      { clipPath: `inset(${top}px ${right}px ${bottom}px ${left}px round 16px)`, opacity: 0.92 },
+    ],
+    { duration, easing: ease, fill: 'forwards' }
+  );
+  anims.push(sheetAnim);
+
+  const cardTitle = cardEl.querySelector('.card-title');
+  if (cardTitle) {
+    const fromTitle = els.readerTitle.getBoundingClientRect();
+    const toTitle = cardTitle.getBoundingClientRect();
+    const fromFont = parseFloat(getComputedStyle(els.readerTitle).fontSize) || 24;
+    const toFont = parseFloat(getComputedStyle(cardTitle).fontSize) || 17;
+    const dx = toTitle.left - fromTitle.left;
+    const dy = toTitle.top - fromTitle.top;
+    const scale = Math.max(0.55, Math.min(1, toFont / fromFont));
+    anims.push(
+      els.readerTitle.animate(
+        [
+          { transform: 'translate3d(0, 0, 0) scale(1)' },
+          { transform: `translate3d(${dx}px, ${dy}px, 0) scale(${scale})` },
+        ],
+        { duration, easing: ease, fill: 'forwards' }
+      )
+    );
+  }
+
+  const readerFirstImg = els.readerGallery.querySelector('img');
+  const cardImg = cardEl.querySelector('.card-media img');
+  if (readerFirstImg && cardImg && cardImg.clientWidth > 0) {
+    const fromImg = readerFirstImg.getBoundingClientRect();
+    const toImg = cardImg.getBoundingClientRect();
+    if (fromImg.width > 0 && fromImg.height > 0) {
+      const dx = toImg.left - fromImg.left;
+      const dy = toImg.top - fromImg.top;
+      const sx = toImg.width / fromImg.width;
+      const sy = toImg.height / fromImg.height;
+      anims.push(
+        readerFirstImg.animate(
+          [
+            { transform: 'translate3d(0, 0, 0) scale(1, 1)' },
+            { transform: `translate3d(${dx}px, ${dy}px, 0) scale(${sx}, ${sy})` },
+          ],
+          { duration, easing: ease, fill: 'forwards' }
+        )
+      );
+    }
+  }
+
+  for (const el of [els.readerMeta, els.readerText, els.readerFooter]) {
+    if (!el) continue;
+    anims.push(
+      el.animate(
+        [{ opacity: 1 }, { opacity: 0 }],
+        { duration: 130, easing: 'ease-out', fill: 'forwards' }
+      )
+    );
+  }
+
+  state.activeAnims = anims;
+  sheetAnim.onfinish = () => {
+    cancelActiveAnimations();
+    onDone();
+  };
+}
+
+function animateSheetHorizontal(sheetEl, fromX, toX, duration, onDone) {
+  if (prefersReducedMotion() || typeof sheetEl.animate !== 'function') {
+    if (onDone) onDone();
+    return;
+  }
+  const anim = sheetEl.animate(
+    [
+      { transform: `translate3d(${fromX}, 0, 0)` },
+      { transform: `translate3d(${toX}, 0, 0)` },
+    ],
+    { duration, easing: 'cubic-bezier(0.16, 1, 0.3, 1)', fill: 'forwards' }
+  );
+  state.activeAnims = [...(state.activeAnims || []), anim];
+  anim.onfinish = () => {
+    try { anim.cancel(); } catch { /* ignore */ }
+    if (onDone) onDone();
+  };
+}
+
+function openArticle(item, cardEl, { fromHistory = false } = {}) {
+  const wasSourcesOpen = !els.sourcesSheet.hidden;
+  if (!wasSourcesOpen && els.readerSheet.hidden) {
+    state.savedScrollY = window.scrollY;
+  }
+
+  let cardRatio = 0;
+  if (cardEl) {
+    cardEl.classList.remove('is-pressing');
+    const cardImg = cardEl.querySelector('.card-media img');
+    if (cardImg && cardImg.naturalWidth > 0 && cardImg.naturalHeight > 0) {
+      cardRatio = cardImg.naturalWidth / cardImg.naturalHeight;
+    } else if (cardImg && cardImg.clientWidth > 0 && cardImg.clientHeight > 0) {
+      cardRatio = cardImg.clientWidth / cardImg.clientHeight;
+    }
+  }
+  const playTransition = !fromHistory && cardEl ? animateCardToReader(cardEl) : null;
+
+  state.currentArticle = item;
+  state.currentFromHistory = Boolean(fromHistory);
+  state.openedFromSources = wasSourcesOpen;
+  state.originCard = !fromHistory && cardEl ? cardEl : null;
+  markAsRead(item);
+  recordHistory(item);
+  if (!els.sourcesSheet.hidden) renderHistoryList();
+  if (cardEl) cardEl.classList.add('is-read');
+
+  renderReaderMeta(item, fromHistory);
+
+  const shouldAutoLoadFull = Boolean(item.sourceKind === 'rss' && item.link && !item._fullLoaded);
+  els.readerTitle.textContent = item.title;
+  els.btnReaderExternal.href = item.link || '#';
+  els.btnReaderExternal.hidden = !item.link;
+  updateReaderBookmarkButton(item);
+  renderReaderContent(item, null, cardRatio, { loadingFull: shouldAutoLoadFull });
+
+  els.readerSheet.style.transform = '';
+  els.readerSheet.hidden = false;
+  if (els.readerScroll) els.readerScroll.scrollTop = 0;
+  document.body.style.overflow = 'hidden';
+
+  if (playTransition) {
+    playTransition();
+  } else if (fromHistory || !cardEl) {
+    animateSheetHorizontal(els.readerSheet, '100%', '0px', 260);
+  }
+
+  if (shouldAutoLoadFull) {
+    loadFullArticleIntoReader(item);
+  }
+
+  if (history.state?.sheet !== 'reader') {
+    history.pushState({ sheet: 'reader' }, '');
+  }
+}
+
+function removeCardWithoutRerender(cardEl) {
+  if (state.activeFilter === 'saved') return;
+  if (cardEl && cardEl.isConnected) {
+    const key = cardEl.dataset.canonicalKey;
+    cardEl.remove();
+    if (key) {
+      for (const dup of Array.from(els.feedList.children)) {
+        if (dup.dataset && dup.dataset.canonicalKey === key) dup.remove();
+      }
+    }
+  }
+  if (els.feedList.children.length === 0) {
+    renderFeed();
+  }
+}
+
+function retireReadCard(cardEl) {
+  if (state.activeFilter === 'saved') return;
+  if (
+    !cardEl ||
+    !cardEl.isConnected ||
+    prefersReducedMotion() ||
+    typeof cardEl.animate !== 'function'
+  ) {
+    removeCardWithoutRerender(cardEl);
+    return;
+  }
+
+  const cardRect = cardEl.getBoundingClientRect();
+  if (cardRect.bottom < 0 || cardRect.top > window.innerHeight) {
+    removeCardWithoutRerender(cardEl);
+    return;
+  }
+
+  const allCards = Array.from(els.feedList.children);
+  const idx = allCards.indexOf(cardEl);
+  if (idx === -1) {
+    removeCardWithoutRerender(cardEl);
+    return;
+  }
+
+  const following = allCards.slice(idx + 1, idx + 15);
+  const oldRects = following.map((el) => el.getBoundingClientRect());
+
+  const flyAnim = cardEl.animate(
+    [
+      { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' },
+      { opacity: 0, transform: 'translate3d(0, -32px, 0) scale(0.95)' },
+    ],
+    { duration: 240, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' }
+  );
+
+  flyAnim.onfinish = () => {
+    try { flyAnim.cancel(); } catch { /* ignore */ }
+    removeCardWithoutRerender(cardEl);
+    following.forEach((el, i) => {
+      const oldRect = oldRects[i];
+      if (!el.isConnected || !oldRect || typeof el.animate !== 'function') return;
+      const newRect = el.getBoundingClientRect();
+      const dx = oldRect.left - newRect.left;
+      const dy = oldRect.top - newRect.top;
+      if (Math.abs(dx) < 2 && Math.abs(dy) < 2) return;
+      el.animate(
+        [
+          { transform: `translate3d(${dx}px, ${dy}px, 0)` },
+          { transform: 'translate3d(0, 0, 0)' },
+        ],
+        { duration: 240, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+      );
+    });
+  };
+}
+
+function closeSheets({ fromPopState = false, immediate = false } = {}) {
+  if (state.isClosingSheet) return;
+  const readerWasOpen = !els.readerSheet.hidden;
+  const sourcesWasOpen = !els.sourcesSheet.hidden;
+  if (!readerWasOpen && !sourcesWasOpen) return;
+
+  if (!fromPopState && history.state && history.state.sheet) {
+    history.back();
+  }
+
+  if (readerWasOpen && state.openedFromSources && sourcesWasOpen) {
+    const finishSub = () => {
+      state.isClosingSheet = false;
+      els.readerSheet.hidden = true;
+      els.readerSheet.style.transform = '';
+      state.currentArticle = null;
+      state.openedFromSources = false;
+      state.originCard = null;
+    };
+    if (immediate) {
+      cancelActiveAnimations();
+      finishSub();
+    } else {
+      state.isClosingSheet = true;
+      animateSheetHorizontal(els.readerSheet, '0px', '100%', 220, finishSub);
+    }
+    return;
+  }
+
+  const originCard = state.originCard;
+  const finishAll = () => {
+    state.isClosingSheet = false;
+    els.readerSheet.hidden = true;
+    els.sourcesSheet.hidden = true;
+    els.readerSheet.style.transform = '';
+    els.sourcesSheet.style.transform = '';
+    state.currentArticle = null;
+    state.openedFromSources = false;
+    state.originCard = null;
+    document.body.style.overflow = '';
+    window.scrollTo(0, state.savedScrollY || 0);
+
+    if (readerWasOpen) {
+      retireReadCard(originCard);
+    }
+    if (sourcesWasOpen && state.sourcesDirty) {
+      state.sourcesDirty = false;
+      fetchFeed(true);
+    }
+  };
+
+  if (immediate) {
+    cancelActiveAnimations();
+    finishAll();
+    return;
+  }
+
+  state.isClosingSheet = true;
+  if (readerWasOpen) {
+    animateReaderToCard(originCard, finishAll);
+  } else {
+    animateSheetHorizontal(els.sourcesSheet, '0px', '100%', 230, finishAll);
+  }
+}
+
+function renderSourcesList() {
+  if (!els.sourcesList) return;
+  els.sourcesList.replaceChildren();
+  if (state.sources.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'state-box';
+    empty.textContent = 'Нет подключённых источников.';
+    els.sourcesList.appendChild(empty);
+    return;
+  }
+
+  for (const src of state.sources) {
+    const row = document.createElement('div');
+    row.className = 'source-item';
+
+    const info = document.createElement('div');
+    info.className = 'source-item-info';
+
+    const name = document.createElement('div');
+    name.className = 'source-item-name';
+    name.textContent = src.name || src.handle || src.url;
+
+    const url = document.createElement('div');
+    url.className = 'source-item-url';
+    url.textContent = src.kind === 'telegram' ? `@${src.handle}` : src.url;
+
+    info.append(name, url);
+
+    const controls = document.createElement('div');
+    controls.className = 'source-item-controls';
+
+    const toggleBtn = document.createElement('button');
+    toggleBtn.type = 'button';
+    const enabled = src.enabled !== false;
+    toggleBtn.className = `toggle-btn${enabled ? ' is-on' : ''}`;
+    toggleBtn.textContent = enabled ? 'Вкл' : 'Выкл';
+    toggleBtn.addEventListener('click', () => toggleSource(src.id, !enabled));
+
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'delete-btn';
+    delBtn.setAttribute('aria-label', `Удалить ${name.textContent}`);
+    delBtn.appendChild(createSvgIcon('trash'));
+    delBtn.addEventListener('click', () => deleteSource(src.id));
+
+    controls.append(toggleBtn, delBtn);
+    row.append(info, controls);
+    els.sourcesList.appendChild(row);
+  }
+}
+
+function openSourcesSheet() {
+  els.sourceFeedback.hidden = true;
+  renderSourcesList();
+  els.sourcesSheet.hidden = false;
+  if (els.sourcesScroll) els.sourcesScroll.scrollTop = 0;
+  document.body.style.overflow = 'hidden';
+
+  if (history.state?.sheet !== 'sources') {
+    history.pushState({ sheet: 'sources' }, '');
+  }
+}
+
+function showSourceFeedback(message, isError) {
+  els.sourceFeedback.textContent = message;
+  els.sourceFeedback.className = `form-feedback ${isError ? 'is-error' : 'is-ok'}`;
+  els.sourceFeedback.hidden = false;
+}
+
+async function fetchFeed(forceRefresh = false) {
+  if (state.loading) return;
+  state.loading = true;
+  els.btnRefresh?.classList.add('is-spinning');
+  if (state.items.length === 0) renderSkeletons();
+
+  try {
+    const res = await fetch(`/api/feed${forceRefresh ? '?refresh=1' : ''}`);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Не удалось загрузить ленту');
+
+    state.items = Array.isArray(data.items) ? data.items : [];
+    state.sources = Array.isArray(data.sources) ? data.sources : [];
+    state.errors = Array.isArray(data.errors) ? data.errors : [];
+    state.updatedAt = data.updatedAt || Date.now();
+
+    updateFeedTimestamp(state.updatedAt);
+    persistFeedCache();
+
+    renderErrors();
+    renderFilterStrip();
+    renderFeed();
+    renderSourcesList();
+  } catch (err) {
+    els.feedList.replaceChildren();
+    const box = document.createElement('div');
+    box.className = 'state-box';
+    box.textContent = `Ошибка загрузки: ${err.message}`;
+    els.feedList.appendChild(box);
+  } finally {
+    state.loading = false;
+    els.btnRefresh.classList.remove('is-spinning'); if (state.refreshPending) { state.refreshPending = false; fetchFeed(true); }
+  }
+}
+
+async function addSource(event) {
+  event.preventDefault();
+  const input = els.sourceInput.value.trim();
+  const name = els.sourceNameInput.value.trim();
+  if (!input) return;
+
+  els.btnAddSource.disabled = true;
+  els.btnAddSource.textContent = 'Проверка…';
+  els.sourceFeedback.hidden = true;
+
+  try {
+    const res = await fetch('/api/sources', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ input, name }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Не удалось добавить источник');
+
+    state.sources = data.sources;
+    els.sourceInput.value = '';
+    els.sourceNameInput.value = '';
+    renderSourcesList();
+    showSourceFeedback(`Добавлено. Найдено публикаций: ${data.previewCount}`, false);
+    await fetchFeed(true);
+  } catch (err) {
+    showSourceFeedback(err.message, true);
+  } finally {
+    els.btnAddSource.disabled = false;
+    els.btnAddSource.textContent = 'Добавить источник';
+  }
+}
+
+async function toggleSource(id, enabled) {
+  haptic(8);
+  const target = state.sources.find((s) => s.id === id);
+  if (target) {
+    target.enabled = enabled;
+    state.sourcesDirty = true;
+    saveJsonStorage(STORAGE_SOURCES_CACHE, state.sources);
+    renderSourcesList();
+    renderSidebar();
+  }
+
+  try {
+    const res = await fetch(`/api/sources/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ enabled }),
+    });
+    if (!res.ok) return;
+    const data = await res.json();
+    state.sources = data.sources;
+    saveJsonStorage(STORAGE_SOURCES_CACHE, state.sources);
+    if (els.sourcesSheet.hidden) {
+      state.sourcesDirty = false;
+      fetchFeed(true);
+    }
+  } catch {
+    // Оставляем локальное состояние при сбое сети
+  }
+}
+
+async function deleteSource(id) {
+  const res = await fetch(`/api/sources/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+  if (!res.ok) return;
+  const data = await res.json();
+  state.sources = data.sources;
+  if (state.activeFilter === id) state.activeFilter = 'all';
+  renderSourcesList();
+  await fetchFeed(true);
+}
+
+function bindEvents() {
+  els.btnTheme?.addEventListener('click', toggleTheme);
+  els.btnRefresh?.addEventListener('click', () => fetchFeed(true));
+  els.btnSources?.addEventListener('click', openSourcesSheet);
+  els.btnSourcesClose?.addEventListener('click', () => closeSheets());
+  els.btnReaderClose?.addEventListener('click', () => closeSheets());
+
+  els.btnFontDec?.addEventListener('click', () => applyReaderFontSize(state.fontSize - 1));
+  els.btnFontInc?.addEventListener('click', () => applyReaderFontSize(state.fontSize + 1));
+
+  els.btnReaderBookmark?.addEventListener('click', () => {
+    if (!state.currentArticle) return;
+    toggleBookmark(state.currentArticle);
+    updateReaderBookmarkButton(state.currentArticle);
+    renderFilterStrip();
+    renderFeed();
+  });
+
+  els.btnSearchToggle?.addEventListener('click', (e) => {
+    e.preventDefault();
+    if (!els.searchBar || !els.searchInput) return;
+    const nextHidden = !els.searchBar.hidden;
+    els.searchBar.hidden = nextHidden;
+    if (!nextHidden) {
+      document.querySelector('.topbar')?.classList.remove('is-scrolled', 'is-hidden-scroll');
+      if (typeof els.searchBar.animate === 'function' && !prefersReducedMotion()) {
+        els.searchBar.animate(
+          [
+            { opacity: 0, transform: 'translate3d(0, -6px, 0)' },
+            { opacity: 1, transform: 'translate3d(0, 0, 0)' },
+          ],
+          { duration: 180, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' }
+        );
+      }
+      els.searchInput.focus();
+    } else if (state.searchQuery) {
+      state.searchQuery = '';
+      els.searchInput.value = '';
+      renderFeed({ animate: true });
+    }
+  });
+
+  els.searchInput?.addEventListener('input', () => {
+    state.searchQuery = els.searchInput.value;
+    renderFeed();
+  });
+
+  els.searchInput?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') e.preventDefault();
+  });
+
+  els.btnSearchClear?.addEventListener('click', (e) => {
+    e.preventDefault();
+    const hadQuery = Boolean(state.searchQuery);
+    state.searchQuery = '';
+    if (els.searchInput) els.searchInput.value = '';
+    if (els.searchBar) els.searchBar.hidden = true;
+    if (hadQuery) renderFeed();
+  });
+
+  els.addSourceForm?.addEventListener('submit', addSource);
+
+  window.addEventListener('popstate', () => {
+    if (!els.readerSheet.hidden || !els.sourcesSheet.hidden) {
+      closeSheets({ fromPopState: true });
+    }
+  });
+}
+
+function registerServiceWorker() {
+  if (window.LentaNative) return;
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  }
+}
+
+window.__lentaHandleBack = () => {
+  if (!els.readerSheet.hidden || !els.sourcesSheet.hidden) {
+    closeSheets({ fromPopState: true });
+    return true;
+  }
+  if (els.searchBar && !els.searchBar.hidden) {
+    const hadQuery = Boolean(state.searchQuery);
+    state.searchQuery = '';
+    if (els.searchInput) els.searchInput.value = '';
+    els.searchBar.hidden = true;
+    if (hadQuery) renderFeed({ animate: true });
+    return true;
+  }
+  return false;
+};
+
+const STORAGE_PREFERENCES = 'news_preferences_v1';
+const cachedCatalog = loadJsonStorage(STORAGE_CATALOG_CACHE, null);
+state.catalog = Array.isArray(cachedCatalog?.sources) ? cachedCatalog.sources : [];
+state.refreshPending = false;
+state.topics = Array.isArray(cachedCatalog?.topics) ? cachedCatalog.topics : [];
+state.sources = loadJsonStorage(STORAGE_SOURCES_CACHE, []);
+state.preferences = normalizePreferences(loadJsonStorage(STORAGE_PREFERENCES, null) || createDefaultPreferences());
+state.sortMode = 'priority';
+state.setupDraft = [];
+Object.assign(els, {
+  setupPanel: document.getElementById('setup-panel'),
+  setupTopicsGrid: document.getElementById('setup-topics-grid'),
+  btnSetupApply: document.getElementById('btn-setup-apply'),
+  btnSetupAll: document.getElementById('btn-setup-all'),
+  sidebarTopics: document.getElementById('sidebar-topics'),
+  sidebarSources: document.getElementById('sidebar-sources'),
+  btnSidebarManage: document.getElementById('btn-sidebar-manage'),
+  sheetTopicsList: document.getElementById('sheet-topics-list'),
+  sourceTopicSelect: document.getElementById('source-topic-select'),
+  btnSortPriority: document.getElementById('btn-sort-priority'),
+  btnSortTime: document.getElementById('btn-sort-time'),
+});
+function createDefaultPreferences() {
+  const ids = state.topics.map((topic) => topic.id);
+  return { selectedTopics: ids, topicOrder: ids, configured: false };
+}
+function normalizePreferences(value) {
+  const valid = new Set(state.topics.map((topic) => topic.id));
+  const order = Array.isArray(value && value.topicOrder) ? value.topicOrder.filter((id) => valid.has(id)) : [];
+  for (const topic of state.topics) if (!order.includes(topic.id)) order.push(topic.id);
+  const selected = Array.isArray(value && value.selectedTopics) ? value.selectedTopics.filter((id) => valid.has(id)) : [...order];
+  return { selectedTopics: [...new Set(selected)], topicOrder: order, configured: Boolean(value && value.configured) };
+}
+function savePreferences() {
+  saveJsonStorage(STORAGE_PREFERENCES, state.preferences);
+}
+function topicLabel(id) {
+  return state.topics.find((topic) => topic.id === id)?.label || 'Другое';
+}
+function renderSetupTopics() {
+  if (!els.setupTopicsGrid) return;
+  els.setupTopicsGrid.replaceChildren();
+  const selected = new Set(state.setupDraft);
+  state.preferences.topicOrder.forEach((id, index) => {
+    const topic = state.topics.find((entry) => entry.id === id);
+    if (!topic) return;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'topic-card-btn' + (selected.has(id) ? ' is-selected' : '');
+    button.setAttribute('aria-pressed', selected.has(id) ? 'true' : 'false');
+    const label = document.createElement('span');
+    label.textContent = topic.label;
+    const rank = document.createElement('span');
+    rank.className = 'topic-rank';
+    rank.textContent = selected.has(id) ? String(index + 1) : '—';
+    button.append(label, rank);
+    button.addEventListener('click', () => {
+      if (selected.has(id)) selected.delete(id); else selected.add(id);
+      state.setupDraft = state.preferences.topicOrder.filter((topicId) => selected.has(topicId));
+      renderSetupTopics();
+    });
+    els.setupTopicsGrid.appendChild(button);
+  });
+}
+function renderPriorityList() {
+  if (!els.sheetTopicsList) return;
+  els.sheetTopicsList.replaceChildren();
+  state.preferences.topicOrder.forEach((id, index) => {
+    const topic = state.topics.find((entry) => entry.id === id);
+    if (!topic) return;
+    const enabled = state.preferences.selectedTopics.includes(id);
+    const row = document.createElement('div');
+    row.className = 'priority-row' + (enabled ? ' is-enabled' : '');
+    const left = document.createElement('div');
+    left.className = 'priority-left';
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'priority-toggle';
+    toggle.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+    const dot = document.createElement('span');
+    dot.className = 'priority-dot';
+    const label = document.createElement('span');
+    label.textContent = topic.label;
+    toggle.append(dot, label);
+    toggle.addEventListener('click', () => {
+      haptic(8);
+      const next = new Set(state.preferences.selectedTopics);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      state.preferences.selectedTopics = state.preferences.topicOrder.filter((topicId) => next.has(topicId));
+      state.preferences.configured = true;
+      savePreferences();
+      if (!next.has(id) && state.activeFilter === 'topic:' + id) state.activeFilter = 'all';
+      state.sourcesDirty = true;
+      renderPriorityList();
+      renderSidebar();
+      renderFilterStrip();
+      renderFeed();
+    });
+    left.appendChild(toggle);
+    const controls = document.createElement('div');
+    controls.className = 'priority-controls';
+    for (const [direction, glyph, disabled] of [['up', '↑', index === 0], ['down', '↓', index === state.preferences.topicOrder.length - 1]]) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'mini-btn';
+      button.textContent = glyph;
+      button.disabled = disabled;
+      button.setAttribute('aria-label', direction === 'up' ? 'Выше' : 'Ниже');
+      button.addEventListener('click', () => {
+        const order = [...state.preferences.topicOrder];
+        const target = direction === 'up' ? index - 1 : index + 1;
+        [order[index], order[target]] = [order[target], order[index]];
+        state.preferences.topicOrder = order;
+        state.preferences.selectedTopics = order.filter((topicId) => state.preferences.selectedTopics.includes(topicId));
+      state.preferences.configured = true;
+        savePreferences(); renderPriorityList(); renderSidebar(); renderFilterStrip(); renderFeed();
+      });
+      controls.appendChild(button);
+    }
+    row.append(left, controls);
+    els.sheetTopicsList.appendChild(row);
+  });
+}
+function renderSidebar() {
+  if (!els.sidebarTopics || !els.sidebarSources) return;
+  els.sidebarTopics.replaceChildren();
+  for (const id of state.preferences.topicOrder) {
+    const topic = state.topics.find((entry) => entry.id === id);
+    if (!topic || !state.preferences.selectedTopics.includes(id)) continue;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'sidebar-row' + (state.activeFilter === 'topic:' + id ? ' is-active' : '');
+    button.textContent = topic.label;
+    button.addEventListener('click', () => {
+      state.activeFilter = 'topic:' + id;
+      renderSidebar(); renderFilterStrip(); renderFeed();
+    });
+    els.sidebarTopics.appendChild(button);
+  }
+  els.sidebarSources.replaceChildren();
+  for (const source of state.sources.filter((entry) => entry.enabled !== false)) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'sidebar-row' + (state.activeFilter === source.id ? ' is-active' : '');
+    appendSourceIcon(button, source);
+    const label = document.createElement('span');
+    label.textContent = source.name || source.handle || source.url;
+    button.appendChild(label);
+    button.addEventListener('click', () => {
+      state.activeFilter = source.id;
+      renderSidebar(); renderFilterStrip(); renderFeed();
+    });
+    els.sidebarSources.appendChild(button);
+  }
+}
+function renderTopicSelect() {
+  els.sourceTopicSelect.replaceChildren();
+  for (const topic of state.topics) {
+    const option = document.createElement('option');
+    option.value = topic.id;
+    option.textContent = topic.label;
+    els.sourceTopicSelect.appendChild(option);
+  }
+}
+function getFilteredItems() {
+  let list = state.activeFilter === 'saved' ? [...state.bookmarks] : [...state.items];
+  if (state.activeFilter !== 'saved') {
+    list = list.filter((item) => !isItemRead(item));
+  }
+  if (state.activeFilter === 'photos') list = list.filter((item) => Boolean(item.image));
+  else if (state.activeFilter.startsWith('topic:')) list = list.filter((item) => item.topic === state.activeFilter.slice(6));
+  else if (state.activeFilter !== 'all' && state.activeFilter !== 'saved') list = list.filter((item) => item.sourceId === state.activeFilter);
+  if (state.activeFilter !== 'saved') {
+    const selected = new Set(state.preferences.selectedTopics);
+    list = list.filter((item) => !item.topic || item.topic === 'custom' || selected.has(item.topic));
+  }
+  const query = state.searchQuery.trim().toLowerCase();
+  if (query) list = list.filter((item) => (String(item.title || '') + ' ' + String(item.summary || '') + ' ' + String(item.sourceName || '')).toLowerCase().includes(query));
+  if (state.sortMode === 'priority' && state.activeFilter !== 'saved') {
+    const rank = new Map(state.preferences.topicOrder.map((id, index) => [id, index]));
+    list.sort((a, b) => (rank.get(a.topic) ?? 999) - (rank.get(b.topic) ?? 999) || (b.publishedAt || 0) - (a.publishedAt || 0));
+  } else list.sort((a, b) => (b.publishedAt || 0) - (a.publishedAt || 0));
+  return list;
+}
+function renderFilterStrip() {
+  if (!els.filterStrip) return;
+  els.filterStrip.replaceChildren();
+  const chips = [
+    { id: 'all', label: 'Все' },
+    { id: 'photos', label: 'С фото' },
+    { id: 'saved', label: 'Закладки (' + state.bookmarks.length + ')' },
+  ];
+  for (const id of state.preferences.topicOrder) {
+    if (state.preferences.selectedTopics.includes(id)) chips.push({ id: 'topic:' + id, label: topicLabel(id) });
+  }
+  for (const chip of chips) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'filter-chip' + (state.activeFilter === chip.id ? ' is-active' : '');
+    button.textContent = chip.label;
+    button.addEventListener('click', () => {
+      haptic(6);
+      state.activeFilter = chip.id;
+      renderSidebar(); renderFilterStrip(); renderFeed({ animate: true });
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    });
+    els.filterStrip.appendChild(button);
+  }
+}
+function renderSourcesList() {
+  if (!els.sourcesList) return;
+  els.sourcesList.replaceChildren();
+  if (state.sources.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'state-box';
+    empty.textContent = 'Источники загружаются…';
+    els.sourcesList.appendChild(empty);
+    return;
+  }
+  for (const source of state.sources) {
+    const row = document.createElement('div');
+    row.className = 'source-item';
+    const info = document.createElement('div');
+    info.className = 'source-item-info';
+    const name = document.createElement('div');
+    name.className = 'source-item-name';
+    name.textContent = source.name || source.handle || source.url;
+    const meta = document.createElement('div');
+    meta.className = 'source-item-url';
+    let host = source.url;
+    try { host = source.kind === 'telegram' ? '@' + source.handle : new URL(source.url).hostname; } catch {}
+    meta.textContent = host + ' · ' + topicLabel(source.topic);
+    info.append(name, meta);
+    const controls = document.createElement('div');
+    controls.className = 'source-item-controls';
+    const enabled = source.enabled !== false;
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'switch-btn' + (enabled ? ' is-on' : '');
+    toggle.setAttribute('role', 'switch');
+    toggle.setAttribute('aria-checked', enabled ? 'true' : 'false');
+    toggle.setAttribute('aria-label', (enabled ? 'Выключить ' : 'Включить ') + name.textContent);
+    const thumb = document.createElement('span');
+    thumb.className = 'switch-thumb';
+    toggle.appendChild(thumb);
+    toggle.addEventListener('click', () => toggleSource(source.id, !enabled));
+    controls.appendChild(toggle);
+    if (!state.catalog.some((entry) => entry.id === source.id)) {
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'delete-btn';
+      remove.setAttribute('aria-label', 'Удалить ' + name.textContent);
+      remove.appendChild(createSvgIcon('trash'));
+      remove.addEventListener('click', () => deleteSource(source.id));
+      controls.appendChild(remove);
+    }
+    row.append(info, controls);
+    els.sourcesList.appendChild(row);
+  }
+}
+async function fetchFeed(forceRefresh = false) {
+  if (state.loading) { if (forceRefresh) state.refreshPending = true; return; }
+  state.loading = true;
+  els.btnRefresh?.classList.add('is-spinning');
+  if (state.items.length === 0) renderSkeletons();
+  try {
+    if (state.topics.length === 0) {
+      const response = await fetch('/api/catalog');
+      if (!response.ok) throw new Error('Не удалось загрузить каталог тем');
+      const catalog = await response.json();
+      state.topics = Array.isArray(catalog.topics) ? catalog.topics : [];
+      state.catalog = Array.isArray(catalog.sources) ? catalog.sources : [];
+      saveJsonStorage(STORAGE_CATALOG_CACHE, { topics: state.topics, sources: state.catalog });
+      state.preferences = normalizePreferences(state.preferences || createDefaultPreferences());
+      if (!state.preferences.configured && state.preferences.selectedTopics.length === 0) {
+        state.preferences = normalizePreferences({
+          ...state.preferences,
+          selectedTopics: state.topics.map((topic) => topic.id),
+        });
+        savePreferences();
+      }
+      renderTopicSelect();
+    }
+    const sourceResponse = await fetch('/api/sources');
+    if (!sourceResponse.ok) throw new Error('Не удалось загрузить источники');
+    const sourceData = await sourceResponse.json();
+    state.sources = Array.isArray(sourceData.sources) ? sourceData.sources : [];
+    saveJsonStorage(STORAGE_SOURCES_CACHE, state.sources);
+    renderSourcesList();
+    renderSidebar();
+    const params = new URLSearchParams();
+    params.set('topics', state.preferences.selectedTopics.join(','));
+    if (forceRefresh) params.set('refresh', '1');
+    const response = await fetch('/api/feed?' + params.toString());
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Не удалось загрузить ленту');
+    state.items = Array.isArray(data.items) ? data.items : [];
+    syncSourceAvatars(state.items);
+    state.errors = Array.isArray(data.errors) ? data.errors : [];
+    updateFeedTimestamp(data.updatedAt);
+    persistFeedCache();
+    renderErrors(); renderFilterStrip(); renderFeed(); renderSourcesList(); renderPriorityList(); renderSidebar();
+  } catch (error) {
+    if (state.items.length) {
+      renderFeed();
+      els.errorsBanner.hidden = false;
+      els.errorsBanner.textContent = navigator.onLine ? 'Не удалось обновить ленту. Показаны сохранённые новости.' : 'Нет подключения. Показаны сохранённые новости.';
+    } else {
+      els.feedList.replaceChildren();
+      const box = document.createElement('div');
+      box.className = 'state-box';
+      box.textContent = (navigator.onLine ? 'Ошибка загрузки: ' : 'Нет подключения к интернету. ') + error.message;
+      els.feedList.appendChild(box);
+    }
+  } finally {
+    state.loading = false;
+    els.btnRefresh.classList.remove('is-spinning');
+    if (state.refreshPending) {
+      state.refreshPending = false;
+      fetchFeed(true);
+    }
+  }
+}
+async function addSource(event) {
+  event.preventDefault();
+  const input = els.sourceInput.value.trim();
+  const name = els.sourceNameInput.value.trim();
+  if (!input) return;
+  els.btnAddSource.disabled = true;
+  els.btnAddSource.textContent = 'Проверка…';
+  els.sourceFeedback.hidden = true;
+  try {
+    const response = await fetch('/api/sources', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ input, name, topic: els.sourceTopicSelect.value }),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Не удалось добавить источник');
+    state.sources = data.sources || [];
+    els.sourceInput.value = '';
+    els.sourceNameInput.value = '';
+    renderSourcesList();
+    showSourceFeedback('Добавлено. Найдено публикаций: ' + data.previewCount, false);
+    await fetchFeed(true);
+  } catch (error) {
+    showSourceFeedback(error.message, true);
+  } finally {
+    els.btnAddSource.disabled = false;
+    els.btnAddSource.textContent = 'Проверить и добавить';
+  }
+}
+function attachSwipeBack(sheetEl) {
+  if (!sheetEl) return;
+  let startX = 0;
+  let startY = 0;
+  let tracking = false;
+  let dx = 0;
+
+  sheetEl.addEventListener('touchstart', (e) => {
+    if (e.touches.length !== 1) return;
+    const t = e.touches[0];
+    if (t.clientX > 44) return;
+    startX = t.clientX;
+    startY = t.clientY;
+    dx = 0;
+    tracking = true;
+  }, { passive: true });
+
+  sheetEl.addEventListener('touchmove', (e) => {
+    if (!tracking || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    const diffX = t.clientX - startX;
+    const diffY = Math.abs(t.clientY - startY);
+    if (diffY > 36 && diffX < 24) {
+      tracking = false;
+      sheetEl.style.transform = '';
+      return;
+    }
+    if (diffX > 12) {
+      dx = diffX;
+      sheetEl.style.transform = `translate3d(${Math.min(diffX, 240)}px, 0, 0)`;
+    }
+  }, { passive: true });
+
+  const finish = () => {
+    if (!tracking) return;
+    tracking = false;
+    if (dx > 84) {
+      haptic(8);
+      const fromX = `${Math.min(dx, 240)}px`;
+      sheetEl.style.transform = '';
+      animateSheetHorizontal(sheetEl, fromX, '100%', 170, () => {
+        closeSheets({ immediate: true });
+      });
+    } else if (dx > 0) {
+      const fromX = `${Math.min(dx, 240)}px`;
+      sheetEl.style.transform = '';
+      animateSheetHorizontal(sheetEl, fromX, '0px', 180);
+    } else {
+      sheetEl.style.transform = '';
+    }
+    dx = 0;
+  };
+  sheetEl.addEventListener('touchend', finish, { passive: true });
+  sheetEl.addEventListener('touchcancel', finish, { passive: true });
+}
+
+function openSourcesSheet() {
+  state.savedScrollY = window.scrollY;
+  els.sourceFeedback.hidden = true;
+  renderPriorityList();
+  renderSourcesList();
+  renderHistoryList();
+  els.sourcesSheet.style.transform = '';
+  els.sourcesSheet.hidden = false;
+  if (els.sourcesScroll) els.sourcesScroll.scrollTop = 0;
+  document.body.style.overflow = 'hidden';
+  animateSheetHorizontal(els.sourcesSheet, '100%', '0px', 270);
+  if (history.state?.sheet !== 'sources') history.pushState({ sheet: 'sources' }, '');
+}
+function showOtaFeedback(message, isError = false) {
+  if (!els.otaFeedback) return;
+  els.otaFeedback.textContent = message;
+  els.otaFeedback.className = `form-feedback ${isError ? 'is-error' : 'is-ok'}`;
+  els.otaFeedback.hidden = false;
+}
+
+function applyOtaStatusUi(status) {
+  if (!els.otaPanel || !status || !status.supported) return;
+  els.otaPanel.hidden = false;
+  if (els.otaVersionText) {
+    els.otaVersionText.textContent = `APK ${status.apkVersionName} (сборка ${status.apkVersionCode}) · интерфейс v${status.webVersion}`;
+  }
+  if (els.otaUrlInput && document.activeElement !== els.otaUrlInput) {
+    els.otaUrlInput.value = status.otaUrl || '';
+  }
+  if (els.btnOtaReload) els.btnOtaReload.hidden = !status.pendingReload;
+  if (els.btnOtaInstallApk) {
+    els.btnOtaInstallApk.hidden = !status.apkAvailable;
+    if (status.apkAvailable) {
+      els.btnOtaInstallApk.textContent = `Установить APK ${status.latestApkVersionName || ''}`.trim();
+    }
+  }
+}
+
+async function initOtaUpdater() {
+  if (!window.LentaNative || !els.otaPanel) return;
+  try {
+    const res = await fetch('/api/ota/status');
+    if (!res.ok) return;
+    const status = await res.json();
+    applyOtaStatusUi(status);
+
+    const sixHours = 6 * 60 * 60 * 1000;
+    if (
+      status.otaUrl &&
+      navigator.onLine &&
+      Date.now() - Number(status.lastCheckAt || 0) > sixHours
+    ) {
+      const checkRes = await fetch('/api/ota/check', { method: 'POST' });
+      if (checkRes.ok) {
+        const nextStatus = await checkRes.json();
+        applyOtaStatusUi(nextStatus);
+        if (nextStatus.updatedWeb) {
+          showOtaFeedback(`Загружено обновление интерфейса v${nextStatus.webVersion}. Нажмите «Применить обновление» в настройках.`);
+        }
+      }
+    }
+  } catch { /* ignore background OTA failure */ }
+}
+
+function bindOtaEvents() {
+  if (!els.otaPanel) return;
+
+  els.btnOtaSave?.addEventListener('click', async () => {
+    const otaUrl = els.otaUrlInput ? els.otaUrlInput.value.trim() : '';
+    try {
+      const res = await fetch('/api/ota/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ otaUrl }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Не удалось сохранить адрес');
+      applyOtaStatusUi(data);
+      showOtaFeedback(otaUrl ? 'Адрес канала обновлений сохранён.' : 'Адрес очищен.');
+    } catch (err) {
+      showOtaFeedback(err.message, true);
+    }
+  });
+
+  els.btnOtaCheck?.addEventListener('click', async () => {
+    const otaUrl = els.otaUrlInput ? els.otaUrlInput.value.trim() : '';
+    if (!otaUrl) {
+      showOtaFeedback('Сначала укажите HTTPS-адрес манифеста.', true);
+      return;
+    }
+    els.btnOtaCheck.disabled = true;
+    els.btnOtaCheck.textContent = 'Проверка…';
+    try {
+      await fetch('/api/ota/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ otaUrl }),
+      });
+      const res = await fetch('/api/ota/check', { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Ошибка проверки');
+      applyOtaStatusUi(data);
+      if (data.updatedWeb) {
+        showOtaFeedback(`Загружено обновление v${data.webVersion}. Нажмите «Применить обновление».`);
+      } else if (data.apkAvailable) {
+        showOtaFeedback(`Доступна новая сборка APK (${data.latestApkVersionName}).`);
+      } else {
+        showOtaFeedback('Установлена актуальная версия.');
+      }
+    } catch (err) {
+      showOtaFeedback(err.message, true);
+    } finally {
+      els.btnOtaCheck.disabled = false;
+      els.btnOtaCheck.textContent = 'Проверить обновления';
+    }
+  });
+
+  els.btnOtaReload?.addEventListener('click', () => {
+    location.reload();
+  });
+
+  els.btnOtaInstallApk?.addEventListener('click', async () => {
+    els.btnOtaInstallApk.disabled = true;
+    els.btnOtaInstallApk.textContent = 'Загрузка APK…';
+    try {
+      const res = await fetch('/api/ota/install-apk', { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Ошибка загрузки APK');
+      showOtaFeedback('Открыт системный установщик Android.');
+    } catch (err) {
+      showOtaFeedback(err.message, true);
+    } finally {
+      els.btnOtaInstallApk.disabled = false;
+      els.btnOtaInstallApk.textContent = 'Установить APK';
+    }
+  });
+}
+
+function startApp() {
+  initTheme();
+  applyReaderFontSize(state.fontSize);
+  bindEvents();
+  attachSwipeBack(els.readerSheet);
+  attachSwipeBack(els.sourcesSheet);
+  registerServiceWorker();
+  renderSourcesList();
+  renderSidebar();
+  if (state.items.length) { if (state.updatedAt) updateFeedTimestamp(state.updatedAt); renderFeed(); }
+  window.setInterval(() => { if (!document.hidden && navigator.onLine) fetchFeed(true); }, AUTO_REFRESH_MS);
+  window.addEventListener('online', () => fetchFeed(true));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && navigator.onLine && Date.now() - state.updatedAt > 60 * 1000) fetchFeed(true); });
+  els.btnSidebarManage?.addEventListener('click', openSourcesSheet);
+  els.historySearchInput?.addEventListener('input', () => {
+    state.historyQuery = els.historySearchInput.value;
+    renderHistoryList();
+  });
+  els.btnHistoryClear?.addEventListener('click', clearHistory);
+  if (els.btnSortPriority && els.btnSortTime) {
+    const sortControl = document.getElementById('sort-control') || els.btnSortPriority.closest('.segmented-control');
+    const segThumb = sortControl ? sortControl.querySelector('.seg-thumb') : null;
+
+    const updateSortVisual = (mode) => {
+      if (sortControl) sortControl.dataset.sort = mode;
+      els.btnSortPriority.classList.toggle('is-active', mode === 'priority');
+      els.btnSortPriority.setAttribute('aria-selected', mode === 'priority' ? 'true' : 'false');
+      els.btnSortTime.classList.toggle('is-active', mode === 'time');
+      els.btnSortTime.setAttribute('aria-selected', mode === 'time' ? 'true' : 'false');
+    };
+
+    const setSortMode = (mode) => {
+      updateSortVisual(mode);
+      if (state.sortMode === mode) return;
+      haptic(6);
+      state.sortMode = mode;
+      renderFeed({ animate: true });
+    };
+
+    updateSortVisual(state.sortMode);
+
+    if (sortControl && segThumb) {
+      let pointerActive = false;
+      let startX = 0;
+      let startOffset = 0;
+      let maxOffset = 0;
+      let currentOffset = 0;
+      let moved = false;
+      let previewMode = state.sortMode;
+
+      sortControl.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0 && e.pointerType === 'mouse') return;
+        pointerActive = true;
+        moved = false;
+        const rect = sortControl.getBoundingClientRect();
+        maxOffset = Math.max(1, (rect.width - 8) / 2);
+        startOffset = state.sortMode === 'time' ? maxOffset : 0;
+        currentOffset = startOffset;
+        previewMode = state.sortMode;
+        startX = e.clientX;
+        sortControl.classList.add('is-thumb-pressed');
+        haptic(5);
+        try { sortControl.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+      });
+
+      sortControl.addEventListener('pointermove', (e) => {
+        if (!pointerActive) return;
+        const dx = e.clientX - startX;
+        if (!moved && Math.abs(dx) >= 4) {
+          moved = true;
+          sortControl.classList.add('is-dragging');
+        }
+        if (!moved) return;
+        currentOffset = Math.max(0, Math.min(maxOffset, startOffset + dx));
+        segThumb.style.transform = `translate3d(${currentOffset}px, 0, 0)`;
+        const nextPreview = currentOffset > maxOffset / 2 ? 'time' : 'priority';
+        if (nextPreview !== previewMode) {
+          previewMode = nextPreview;
+          haptic(5);
+          updateSortVisual(previewMode);
+        }
+      });
+
+      const releaseSlider = (e) => {
+        if (!pointerActive) return;
+        pointerActive = false;
+        sortControl.classList.remove('is-thumb-pressed', 'is-dragging');
+        segThumb.style.transform = '';
+        try {
+          if (sortControl.hasPointerCapture(e.pointerId)) {
+            sortControl.releasePointerCapture(e.pointerId);
+          }
+        } catch { /* ignore */ }
+
+        if (moved) {
+          setSortMode(previewMode);
+        } else {
+          const rect = sortControl.getBoundingClientRect();
+          const tapMode = e.clientX - rect.left > rect.width / 2 ? 'time' : 'priority';
+          setSortMode(tapMode);
+        }
+      };
+
+      sortControl.addEventListener('pointerup', releaseSlider);
+      sortControl.addEventListener('pointercancel', releaseSlider);
+    }
+
+    els.btnSortPriority.addEventListener('click', (e) => {
+      if (e.detail === 0) setSortMode('priority');
+    });
+    els.btnSortTime.addEventListener('click', (e) => {
+      if (e.detail === 0) setSortMode('time');
+    });
+
+    let lastScrollY = window.scrollY;
+    const topbarEl = document.querySelector('.topbar');
+    const brandClusterEl = topbarEl?.querySelector('.brand-cluster');
+    const mainPaneEl = document.querySelector('.main-pane');
+
+    const syncSortControlHost = () => {
+      if (!sortControl || !brandClusterEl || !mainPaneEl) return;
+      if (window.innerWidth <= 767) {
+        if (sortControl.parentElement !== mainPaneEl) mainPaneEl.appendChild(sortControl);
+      } else {
+        if (sortControl.parentElement !== brandClusterEl) brandClusterEl.appendChild(sortControl);
+      }
+    };
+    syncSortControlHost();
+    window.addEventListener('resize', syncSortControlHost, { passive: true });
+
+    const syncTopbarScroll = (y, delta) => {
+      if (!topbarEl) return;
+      const searchOpen = Boolean(els.searchBar && !els.searchBar.hidden);
+      if (searchOpen || y <= 14) {
+        topbarEl.classList.remove('is-scrolled', 'is-hidden-scroll');
+        return;
+      }
+      if (y > 24) {
+        topbarEl.classList.add('is-scrolled');
+      }
+      if (window.innerWidth <= 767) {
+        if (y > 96 && delta > 12) {
+          topbarEl.classList.add('is-hidden-scroll');
+        } else if (delta < -10) {
+          topbarEl.classList.remove('is-hidden-scroll');
+        }
+      } else {
+        topbarEl.classList.remove('is-hidden-scroll');
+      }
+    };
+    syncTopbarScroll(lastScrollY, 0);
+
+    window.addEventListener('scroll', () => {
+      const y = window.scrollY;
+      const delta = y - lastScrollY;
+      syncTopbarScroll(y, delta);
+      if (sortControl && window.innerWidth <= 767) {
+        if (y <= 24) {
+          sortControl.classList.remove('is-hidden-scroll');
+        } else if (delta > 14) {
+          sortControl.classList.add('is-hidden-scroll');
+        } else if (delta < -14) {
+          sortControl.classList.remove('is-hidden-scroll');
+        }
+      }
+      lastScrollY = y;
+    }, { passive: true });
+  }
+  fetchFeed(false);
+  bindOtaEvents();
+  initOtaUpdater();
+}
+startApp();

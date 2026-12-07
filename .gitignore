@@ -1,0 +1,11 @@
+node_modules/
+android/build/
+android/assets/www/
+android/debug.keystore
+sources.json
+dist/Lenta.apk
+dist/*.idsig
+app-release.apk
+app-release.apk.idsig
+*.tmp
+.DS_Store
