@@ -22,6 +22,7 @@ const state = {
   loading: false,
   sourcesDirty: false,
   settingsSubscreen: null,
+  ignoreNextPopstate: false,
   otaAutoUpdate: localStorage.getItem(STORAGE_OTA_AUTO) !== '0',
   pendingAutoOtaReload: false,
   savedScrollY: 0,
@@ -1377,6 +1378,7 @@ function closeSheets({ fromPopState = false, immediate = false } = {}) {
 
   if (!readerWasOpen && sourcesWasOpen && state.settingsSubscreen) {
     if (!fromPopState && history.state && history.state.sub) {
+      state.ignoreNextPopstate = true;
       history.back();
     }
     showSettingsScreen(null, { animate: !immediate, direction: -1 });
@@ -1384,6 +1386,7 @@ function closeSheets({ fromPopState = false, immediate = false } = {}) {
   }
 
   if (!fromPopState && history.state && history.state.sheet) {
+    state.ignoreNextPopstate = true;
     history.back();
   }
 
@@ -1406,6 +1409,23 @@ function closeSheets({ fromPopState = false, immediate = false } = {}) {
     return;
   }
 
+  const restoreFeedScroll = () => {
+    const topbarEl = document.querySelector('.topbar');
+    const targetY = state.savedScrollY || 0;
+    if (topbarEl) {
+      topbarEl.style.transition = 'none';
+      topbarEl.classList.toggle('is-scrolled', targetY > 14 && !(els.searchBar && !els.searchBar.hidden));
+    }
+    document.body.style.overflow = '';
+    if (Math.abs(window.scrollY - targetY) > 1) {
+      window.scrollTo(0, targetY);
+    }
+    if (topbarEl) {
+      topbarEl.getBoundingClientRect();
+      topbarEl.style.transition = '';
+    }
+  };
+
   const originCard = state.originCard;
   const finishAll = () => {
     state.isClosingSheet = false;
@@ -1417,8 +1437,7 @@ function closeSheets({ fromPopState = false, immediate = false } = {}) {
     state.openedFromSources = false;
     state.originCard = null;
     state.settingsSubscreen = null;
-    document.body.style.overflow = '';
-    window.scrollTo(0, state.savedScrollY || 0);
+    restoreFeedScroll();
 
     if (readerWasOpen) {
       retireReadCard(originCard);
@@ -1439,6 +1458,7 @@ function closeSheets({ fromPopState = false, immediate = false } = {}) {
     return;
   }
 
+  restoreFeedScroll();
   state.isClosingSheet = true;
   if (readerWasOpen) {
     animateReaderToCard(originCard, finishAll);
@@ -1689,6 +1709,10 @@ function bindEvents() {
   els.addSourceForm?.addEventListener('submit', addSource);
 
   window.addEventListener('popstate', () => {
+    if (state.ignoreNextPopstate) {
+      state.ignoreNextPopstate = false;
+      return;
+    }
     if (!els.readerSheet.hidden || !els.sourcesSheet.hidden) {
       closeSheets({ fromPopState: true });
     }
@@ -1704,7 +1728,7 @@ function registerServiceWorker() {
 
 window.__lentaHandleBack = () => {
   if (!els.readerSheet.hidden || !els.sourcesSheet.hidden) {
-    closeSheets({ fromPopState: true });
+    closeSheets({ fromPopState: false });
     return true;
   }
   if (els.searchBar && !els.searchBar.hidden) {
@@ -2110,7 +2134,10 @@ function attachSwipeBack(sheetEl) {
       haptic(8);
       if (sheetEl === els.sourcesSheet && state.settingsSubscreen) {
         sheetEl.style.transform = '';
-        if (history.state && history.state.sub) history.back();
+        if (history.state && history.state.sub) {
+          state.ignoreNextPopstate = true;
+          history.back();
+        }
         showSettingsScreen(null, { animate: true, direction: -1 });
       } else {
         const fromX = `${Math.min(dx, 240)}px`;
@@ -2155,7 +2182,9 @@ function updateSettingsMenuCounts() {
 }
 
 function showSettingsScreen(subId = null, { animate = true, direction = 1 } = {}) {
+  const prevPaneName = state.settingsSubscreen || 'menu';
   const isSub = Boolean(subId && SETTINGS_SUBSCREENS[subId]);
+  const nextPaneName = isSub ? subId : 'menu';
   state.settingsSubscreen = isSub ? subId : null;
 
   if (els.sourcesTitle) {
@@ -2168,26 +2197,70 @@ function showSettingsScreen(subId = null, { animate = true, direction = 1 } = {}
     updateSettingsMenuCounts();
   }
 
-  let activePane = null;
+  let outgoingPane = null;
+  let incomingPane = null;
   for (const pane of document.querySelectorAll('.settings-pane')) {
-    const targetName = isSub ? subId : 'menu';
-    const active = pane.dataset.tabPane === targetName;
-    pane.hidden = !active;
-    if (active) activePane = pane;
+    pane.classList.remove('is-transitioning-out', 'is-transitioning-in');
+    for (const anim of pane.getAnimations ? pane.getAnimations() : []) {
+      try { anim.cancel(); } catch { /* ignore */ }
+    }
+    if (pane.dataset.tabPane === nextPaneName) {
+      incomingPane = pane;
+    } else if (pane.dataset.tabPane === prevPaneName && !pane.hidden && prevPaneName !== nextPaneName) {
+      outgoingPane = pane;
+    } else {
+      pane.hidden = true;
+    }
   }
 
+  if (incomingPane) incomingPane.hidden = false;
   if (els.sourcesScroll) els.sourcesScroll.scrollTop = 0;
 
-  if (animate && activePane && typeof activePane.animate === 'function' && !prefersReducedMotion()) {
-    const offset = direction >= 0 ? '28px' : '-20px';
-    activePane.animate(
-      [
-        { opacity: 0.4, transform: `translate3d(${offset}, 0, 0)` },
-        { opacity: 1, transform: 'translate3d(0, 0, 0)' },
-      ],
-      { duration: 210, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
-    );
+  const canAnimate = animate && incomingPane && typeof incomingPane.animate === 'function' && !prefersReducedMotion();
+  if (!canAnimate) {
+    if (outgoingPane) outgoingPane.hidden = true;
+    return;
   }
+
+  const easing = 'cubic-bezier(0.22, 1, 0.36, 1)';
+  const duration = 250;
+
+  if (outgoingPane) {
+    outgoingPane.hidden = false;
+    outgoingPane.classList.add('is-transitioning-out');
+    incomingPane.classList.add('is-transitioning-in');
+
+    const outAnim = outgoingPane.animate(
+      direction >= 0
+        ? [
+            { transform: 'translate3d(0, 0, 0)', opacity: 1 },
+            { transform: 'translate3d(-28%, 0, 0)', opacity: 0.25 },
+          ]
+        : [
+            { transform: 'translate3d(0, 0, 0)', opacity: 1 },
+            { transform: 'translate3d(100%, 0, 0)', opacity: 0.9 },
+          ],
+      { duration, easing }
+    );
+    outAnim.onfinish = () => {
+      outgoingPane.hidden = true;
+      outgoingPane.classList.remove('is-transitioning-out');
+      incomingPane.classList.remove('is-transitioning-in');
+    };
+  }
+
+  incomingPane.animate(
+    direction >= 0
+      ? [
+          { transform: 'translate3d(100%, 0, 0)', opacity: 0.95 },
+          { transform: 'translate3d(0, 0, 0)', opacity: 1 },
+        ]
+      : [
+          { transform: 'translate3d(-24%, 0, 0)', opacity: 0.35 },
+          { transform: 'translate3d(0, 0, 0)', opacity: 1 },
+        ],
+    { duration, easing }
+  );
 }
 
 function bindSettingsTabs() {

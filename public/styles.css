@@ -217,8 +217,8 @@ img {
 .topbar.is-scrolled .brand-cluster,
 .topbar.is-scrolled .topbar-actions {
   pointer-events: auto;
-  background-color: var(--bg-card);
-  border-color: var(--border-default);
+  background-color: var(--bg-hover);
+  border-color: var(--border-focus);
 }
 
 @media (min-width: 768px) {
@@ -1274,14 +1274,31 @@ img {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
+  background-color: var(--bg-page);
+  will-change: transform, opacity;
 }
 
 .settings-pane[hidden] {
   display: none;
 }
 
+.settings-pane.is-transitioning-out {
+  position: absolute;
+  top: var(--space-4);
+  left: var(--space-4);
+  right: var(--space-4);
+  z-index: 1;
+  pointer-events: none;
+}
+
+.settings-pane.is-transitioning-in {
+  position: relative;
+  z-index: 2;
+}
+
 /* Экран управления темами и источниками */
 .sources-body {
+  position: relative;
   width: 100%;
   max-width: 720px;
   margin: 0 auto;
@@ -1289,6 +1306,7 @@ img {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
+  overflow-x: hidden;
 }
 
 .panel-block {
@@ -1808,8 +1826,8 @@ html, body { width: 100%; max-width: 100%; overflow-x: clip; }
     max-width: calc(100vw - 24px);
     padding: var(--space-1);
     border-radius: var(--radius-pill);
-    border: 1px solid var(--border-default);
-    background-color: var(--bg-card);
+    border: 1px solid var(--border-focus);
+    background-color: var(--bg-hover);
     animation: dock-enter 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
     transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
   }
