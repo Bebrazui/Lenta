@@ -1548,10 +1548,8 @@ img {
 /* Главный список настроек и подразделы */
 .settings-section-title {
   margin: var(--space-1) var(--space-1) var(--space-2);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
   color: var(--text-dim);
 }
 
@@ -2303,7 +2301,7 @@ html, body { width: 100%; max-width: 100%; overflow-x: clip; }
 @keyframes skeleton-shimmer { 0% { background-position: 100% 0; } 100% { background-position: -120% 0; } }
 @media (prefers-reduced-motion: reduce) {
   .skeleton-media, .skeleton-line { animation: none; }
-  .search-bar, .brand-cluster, .topbar-actions, .theme-icon-wrap, .theme-icon-wrap svg, #btn-search-toggle .ico { transition: none; }
+  .search-bar, .brand-cluster, .topbar-actions, .theme-icon-wrap, .theme-icon-wrap svg, #btn-search-toggle .ico, .profile-chart-tooltip { transition: none; }
 }
 
 /* Вкладка Профиль (офлайн) */
@@ -2517,12 +2515,27 @@ html, body { width: 100%; max-width: 100%; overflow-x: clip; }
   justify-content: flex-end;
   gap: var(--space-1);
   height: 100%;
+  cursor: default;
+}
+
+.profile-bar-col:hover .profile-bar-track {
+  background-color: var(--bg-hover);
+}
+
+.profile-bar-col:hover:not(.is-today) .profile-bar-fill {
+  background-color: var(--text-body);
+}
+
+.profile-bar-col:hover .profile-bar-day,
+.profile-bar-col:hover .profile-bar-count {
+  color: var(--text-primary);
 }
 
 .profile-bar-count {
   font-size: 11px;
   color: var(--text-dim);
   line-height: 1;
+  transition: color 140ms ease;
 }
 
 .profile-bar-track {
@@ -2534,6 +2547,7 @@ html, body { width: 100%; max-width: 100%; overflow-x: clip; }
   border-radius: var(--radius-xs);
   background-color: var(--bg-card-subtle);
   overflow: hidden;
+  transition: background-color 140ms ease;
 }
 
 .profile-bar-fill {
@@ -2541,7 +2555,7 @@ html, body { width: 100%; max-width: 100%; overflow-x: clip; }
   border-radius: var(--radius-xs);
   background-color: var(--text-muted);
   min-height: 2px;
-  transition: height 220ms ease;
+  transition: height 220ms ease, background-color 140ms ease;
 }
 
 .profile-bar-col.is-today .profile-bar-fill {
@@ -2551,6 +2565,44 @@ html, body { width: 100%; max-width: 100%; overflow-x: clip; }
 .profile-bar-day {
   font-size: 11px;
   color: var(--text-dim);
+  transition: color 140ms ease;
+}
+
+.profile-chart-tooltip {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 45;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background-color: var(--bg-card-subtle);
+  border: 1px solid var(--border-focus);
+  color: var(--text-primary);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 120ms ease, visibility 0s linear 120ms;
+  white-space: nowrap;
+}
+
+.profile-chart-tooltip.is-visible {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 120ms ease, visibility 0s linear 0s;
+}
+
+.profile-chart-tooltip-date {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.profile-chart-tooltip-val {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
 }
 
 .profile-bar-col.is-today .profile-bar-day {

@@ -3226,8 +3226,10 @@ function computeProfileStats() {
     const key = localDayKey(d.getTime());
     const count = dayCounts.get(key) || 0;
     weekTotal += count;
+    const dateShort = d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }).replace(/\.$/, '');
     last7Days.push({
       label: dayNames[d.getDay()],
+      dateShort,
       count,
       isToday: offset === 0,
     });
@@ -3277,7 +3279,50 @@ function renderProfileHero(stats) {
   }
 }
 
-function renderProfileStats(stats) {
+let profileChartTooltipEl = null;
+
+function pluralizeArticles(n) {
+  const mod100 = n % 100;
+  const mod10 = n % 10;
+  if (mod100 >= 11 && mod100 <= 14) return `${n} статей`;
+  if (mod10 === 1) return `${n} статья`;
+  if (mod10 >= 2 && mod10 <= 4) return `${n} статьи`;
+  return `${n} статей`;
+}
+
+function getProfileChartTooltip() {
+  if (profileChartTooltipEl && profileChartTooltipEl.isConnected) return profileChartTooltipEl;
+  const tip = document.createElement('div');
+  tip.className = 'profile-chart-tooltip';
+  const dateEl = document.createElement('span');
+  dateEl.className = 'profile-chart-tooltip-date';
+  const valEl = document.createElement('span');
+  valEl.className = 'profile-chart-tooltip-val';
+  tip.append(dateEl, valEl);
+  document.body.appendChild(tip);
+  profileChartTooltipEl = tip;
+  return tip;
+}
+
+function positionProfileChartTooltip(tip, clientX, clientY) {
+  const pad = 12;
+  const rect = tip.getBoundingClientRect();
+  const w = rect.width || 130;
+  const h = rect.height || 46;
+  let x = clientX + 14;
+  let y = clientY - h - 10;
+  if (x + w + pad > window.innerWidth) x = clientX - w - 14;
+  if (x < pad) x = pad;
+  if (y < pad) y = clientY + 18;
+  tip.style.transform = `translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0)`;
+}
+
+function hideProfileChartTooltip() {
+  if (!profileChartTooltipEl) return;
+  profileChartTooltipEl.classList.remove('is-visible');
+}
+
+function renderProfileStats(stats, { animateBars = false } = {}) {
   if (els.statReadTotal) els.statReadTotal.textContent = String(stats.readTotal);
   if (els.statReadToday) els.statReadToday.textContent = `Сегодня: ${stats.readToday}`;
   if (els.statBookmarksTotal) els.statBookmarksTotal.textContent = String(state.bookmarks.length);
@@ -3290,9 +3335,12 @@ function renderProfileStats(stats) {
   if (els.statWeekTotal) els.statWeekTotal.textContent = `${stats.weekTotal} за неделю`;
 
   if (els.profileActivityBars) {
+    hideProfileChartTooltip();
     els.profileActivityBars.replaceChildren();
     const maxCount = Math.max(1, ...stats.last7Days.map((d) => d.count));
-    for (const day of stats.last7Days) {
+    const canAnimate = animateBars && !prefersReducedMotion();
+
+    stats.last7Days.forEach((day, idx) => {
       const col = document.createElement('div');
       col.className = 'profile-bar-col' + (day.isToday ? ' is-today' : '');
       const countEl = document.createElement('span');
@@ -3302,14 +3350,62 @@ function renderProfileStats(stats) {
       track.className = 'profile-bar-track';
       const fill = document.createElement('div');
       fill.className = 'profile-bar-fill';
-      fill.style.height = day.count > 0 ? `${Math.max(12, Math.round((day.count / maxCount) * 100))}%` : '4%';
+      const targetHeight = day.count > 0 ? `${Math.max(12, Math.round((day.count / maxCount) * 100))}%` : '4%';
+      fill.style.height = targetHeight;
+
+      if (canAnimate && typeof fill.animate === 'function') {
+        fill.animate(
+          [
+            { height: '0%', opacity: 0.35 },
+            { height: targetHeight, opacity: 1 },
+          ],
+          {
+            duration: 440,
+            delay: idx * 45,
+            easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+            fill: 'both',
+          }
+        );
+        if (day.count > 0 && typeof countEl.animate === 'function') {
+          countEl.animate(
+            [
+              { opacity: 0, transform: 'translate3d(0, 6px, 0)' },
+              { opacity: 1, transform: 'translate3d(0, 0, 0)' },
+            ],
+            {
+              duration: 280,
+              delay: idx * 45 + 180,
+              easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+              fill: 'both',
+            }
+          );
+        }
+      }
+
       track.appendChild(fill);
       const labelEl = document.createElement('span');
       labelEl.className = 'profile-bar-day';
       labelEl.textContent = day.label;
       col.append(countEl, track, labelEl);
+
+      const showTip = (e) => {
+        if (e.pointerType && e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
+        const tip = getProfileChartTooltip();
+        const dateEl = tip.querySelector('.profile-chart-tooltip-date');
+        const valEl = tip.querySelector('.profile-chart-tooltip-val');
+        if (dateEl) dateEl.textContent = day.isToday ? `Сегодня · ${day.label}, ${day.dateShort}` : `${day.label}, ${day.dateShort}`;
+        if (valEl) valEl.textContent = pluralizeArticles(day.count);
+        tip.classList.add('is-visible');
+        positionProfileChartTooltip(tip, e.clientX, e.clientY);
+      };
+      col.addEventListener('pointerenter', showTip);
+      col.addEventListener('pointermove', showTip);
+      col.addEventListener('pointerleave', hideProfileChartTooltip);
+
       els.profileActivityBars.appendChild(col);
-    }
+    });
+
+    els.profileActivityBars.onpointerleave = hideProfileChartTooltip;
   }
 }
 
@@ -3433,11 +3529,11 @@ function renderProfileFavorites() {
   }
 }
 
-function renderProfileView() {
+function renderProfileView({ animateBars = false } = {}) {
   if (!els.profileView) return;
   const stats = computeProfileStats();
   renderProfileHero(stats);
-  renderProfileStats(stats);
+  renderProfileStats(stats, { animateBars });
   renderProfileInterests(stats);
   renderProfileFavorites();
 }
@@ -3574,11 +3670,12 @@ function startApp() {
         if (els.profileView) els.profileView.hidden = false;
         sortControl?.classList.remove('is-hidden-scroll');
         document.querySelector('.topbar')?.classList.remove('is-scrolled');
-        renderProfileView();
+        renderProfileView({ animateBars: true });
         refreshProfileCacheStats();
         window.scrollTo({ top: 0, behavior: 'instant' });
         animatePanelEnter(els.profileView, { y: 12, duration: 220 });
       } else {
+        hideProfileChartTooltip();
         state.lastFeedTab = tab;
         state.sortMode = tab;
         if (els.profileView) els.profileView.hidden = true;
