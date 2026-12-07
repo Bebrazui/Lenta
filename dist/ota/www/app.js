@@ -373,6 +373,14 @@ function createSvgIcon(name) {
     const p1 = document.createElementNS('http://www.w3.org/2000/svg', 'path');
     p1.setAttribute('d', 'M8 2.5v8M5 7.8 8 10.8l3-3M3 13h10');
     svg.appendChild(p1);
+  } else if (name === 'arrow-up') {
+    const p1 = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    p1.setAttribute('d', 'm4.2 9.8 3.8-3.8 3.8 3.8');
+    svg.appendChild(p1);
+  } else if (name === 'arrow-down') {
+    const p1 = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    p1.setAttribute('d', 'm4.2 6.2 3.8 3.8 3.8-3.8');
+    svg.appendChild(p1);
   }
 
   return svg;
@@ -2389,16 +2397,12 @@ function renderPriorityList() {
     row.className = 'priority-row' + (enabled ? ' is-enabled' : '');
     const left = document.createElement('div');
     left.className = 'priority-left';
-    const toggle = document.createElement('button');
-    toggle.type = 'button';
-    toggle.className = 'priority-toggle';
-    toggle.setAttribute('aria-pressed', enabled ? 'true' : 'false');
-    const dot = document.createElement('span');
-    dot.className = 'priority-dot';
     const label = document.createElement('span');
+    label.className = 'priority-label';
     label.textContent = topic.label;
-    toggle.append(dot, label);
-    toggle.addEventListener('click', () => {
+    left.appendChild(label);
+
+    const toggleTopic = () => {
       haptic(8);
       const next = new Set(state.preferences.selectedTopics);
       if (next.has(id)) next.delete(id); else next.add(id);
@@ -2410,15 +2414,15 @@ function renderPriorityList() {
       renderPriorityList();
       renderSidebar();
       renderFeed();
-    });
-    left.appendChild(toggle);
+    };
+
     const controls = document.createElement('div');
     controls.className = 'priority-controls';
-    for (const [direction, glyph, disabled] of [['up', '↑', index === 0], ['down', '↓', index === state.preferences.topicOrder.length - 1]]) {
+    for (const [direction, iconName, disabled] of [['up', 'arrow-up', index === 0], ['down', 'arrow-down', index === state.preferences.topicOrder.length - 1]]) {
       const button = document.createElement('button');
       button.type = 'button';
-      button.className = 'mini-btn';
-      button.textContent = glyph;
+      button.className = 'mini-btn priority-move-btn';
+      button.appendChild(createSvgIcon(iconName));
       button.disabled = disabled;
       button.setAttribute('aria-label', direction === 'up' ? 'Выше' : 'Ниже');
       button.addEventListener('click', () => {
@@ -2427,11 +2431,23 @@ function renderPriorityList() {
         [order[index], order[target]] = [order[target], order[index]];
         state.preferences.topicOrder = order;
         state.preferences.selectedTopics = order.filter((topicId) => state.preferences.selectedTopics.includes(topicId));
-      state.preferences.configured = true;
+        state.preferences.configured = true;
         savePreferences(); renderPriorityList(); renderSidebar(); renderFeed();
       });
       controls.appendChild(button);
     }
+    const switchBtn = document.createElement('button');
+    switchBtn.type = 'button';
+    switchBtn.className = 'switch-btn' + (enabled ? ' is-on' : '');
+    switchBtn.setAttribute('role', 'switch');
+    switchBtn.setAttribute('aria-checked', enabled ? 'true' : 'false');
+    switchBtn.setAttribute('aria-label', (enabled ? 'Выключить ' : 'Включить ') + topic.label);
+    const thumb = document.createElement('span');
+    thumb.className = 'switch-thumb';
+    switchBtn.appendChild(thumb);
+    switchBtn.addEventListener('click', toggleTopic);
+    controls.appendChild(switchBtn);
+
     row.append(left, controls);
     els.sheetTopicsList.appendChild(row);
   });

@@ -1750,33 +1750,14 @@ img {
   flex: 1;
 }
 
-.priority-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: 0;
-  border: none;
-  background: transparent;
-  color: var(--text-body);
+.priority-label {
   font-size: 14px;
   font-weight: 500;
-  cursor: pointer;
-  text-align: left;
+  color: var(--text-dim);
+  padding-left: var(--space-1);
 }
 
-.priority-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: var(--radius-pill);
-  background-color: var(--text-faint);
-  flex-shrink: 0;
-}
-
-.priority-row.is-enabled .priority-dot {
-  background-color: var(--accent);
-}
-
-.priority-row.is-enabled .priority-toggle {
+.priority-row.is-enabled .priority-label {
   color: var(--text-primary);
 }
 
@@ -1784,7 +1765,7 @@ img {
 .source-item-controls {
   display: flex;
   align-items: center;
-  gap: var(--space-1);
+  gap: var(--space-2);
   flex-shrink: 0;
 }
 
@@ -1798,10 +1779,28 @@ img {
   border: none;
   border-radius: var(--radius-sm);
   background-color: var(--bg-hover);
-  color: var(--text-muted);
+  color: var(--text-body);
   font-size: 12px;
   font-weight: 500;
   cursor: pointer;
+}
+
+.mini-btn:disabled {
+  opacity: 0.28;
+  cursor: default;
+  pointer-events: none;
+}
+
+.priority-move-btn {
+  width: 30px;
+  min-width: 30px;
+  height: 30px;
+  padding: 0;
+}
+
+.priority-move-btn .ico {
+  width: 15px;
+  height: 15px;
 }
 
 .mini-btn:hover {
