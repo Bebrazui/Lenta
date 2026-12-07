@@ -168,17 +168,22 @@ img {
   background-color: var(--bg-page);
   border-bottom: 1px solid var(--border-subtle);
   padding-top: env(safe-area-inset-top, 0px);
-  transition: background-color 220ms ease, border-color 220ms ease, transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  transform: translate3d(0, 0, 0);
+  opacity: 1;
+  transition: background-color 220ms ease, border-color 220ms ease, transform 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease;
 }
 
 .topbar.is-scrolled {
   background-color: transparent;
   border-bottom-color: transparent;
   pointer-events: none;
+  transform: translate3d(0, 12px, 0);
 }
 
-.topbar.is-hidden-scroll {
+.topbar.is-hidden-scroll,
+.topbar.is-scrolled.is-hidden-scroll {
   transform: translate3d(0, -120%, 0);
+  opacity: 0;
 }
 
 .topbar-row {
@@ -211,6 +216,9 @@ img {
 }
 
 @media (min-width: 768px) {
+  .topbar.is-scrolled {
+    transform: translate3d(0, 0, 0);
+  }
   .brand-cluster {
     height: auto;
     padding: 0;
