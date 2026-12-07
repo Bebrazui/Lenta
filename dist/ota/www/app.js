@@ -649,15 +649,18 @@ function hideFeedNotice({ animate = true } = {}) {
   };
 }
 
-function showFeedNotice(message) {
+function showFeedNotice(message, { type = 'feed', actionLabel = '', onAction = null, onDismiss = null } = {}) {
   if (!els.errorsBanner) return;
   if (!message) {
+    if (type === 'feed' && els.errorsBanner.dataset.noticeType === 'ota') return;
+    els.errorsBanner.dataset.noticeType = '';
     hideFeedNotice({ animate: true });
     return;
   }
   for (const prev of els.errorsBanner.getAnimations ? els.errorsBanner.getAnimations() : []) {
     try { prev.cancel(); } catch { /* ignore */ }
   }
+  els.errorsBanner.dataset.noticeType = type;
   els.errorsBanner.style.overflow = '';
   els.errorsBanner.style.pointerEvents = '';
   const ico = createSvgIcon('alert');
@@ -665,16 +668,28 @@ function showFeedNotice(message) {
   const text = document.createElement('span');
   text.className = 'notice-text';
   text.textContent = message;
+  const children = [ico, text];
+  if (actionLabel && typeof onAction === 'function') {
+    const actionBtn = document.createElement('button');
+    actionBtn.type = 'button';
+    actionBtn.className = 'notice-action';
+    actionBtn.textContent = actionLabel;
+    actionBtn.addEventListener('click', () => onAction(actionBtn));
+    children.push(actionBtn);
+  }
   const closeBtn = document.createElement('button');
   closeBtn.type = 'button';
   closeBtn.className = 'notice-close';
   closeBtn.setAttribute('aria-label', 'Скрыть уведомление');
   closeBtn.appendChild(createSvgIcon('close'));
   closeBtn.addEventListener('click', () => {
+    els.errorsBanner.dataset.noticeType = '';
+    if (typeof onDismiss === 'function') onDismiss();
     hideFeedNotice({ animate: true });
   });
+  children.push(closeBtn);
   const wasHidden = els.errorsBanner.hidden;
-  els.errorsBanner.replaceChildren(ico, text, closeBtn);
+  els.errorsBanner.replaceChildren(...children);
   els.errorsBanner.hidden = false;
   if (wasHidden) {
     animatePanelEnter(els.errorsBanner, { y: -8, duration: 200 });
@@ -3029,7 +3044,55 @@ function applyOtaStatusUi(status) {
   }
 }
 
-async function runAutoOtaCheck({ minIntervalMs = 60 * 1000, allowImmediateReload = false } = {}) {
+function canApplyAutoOtaReload() {
+  return Boolean(
+    els.readerSheet?.hidden
+    && els.sourcesSheet?.hidden
+    && !isSearchOpen()
+    && state.activeTab !== 'profile'
+    && window.scrollY < 160
+  );
+}
+
+function presentOtaFeedUpdatePrompt(status) {
+  if (!status) return;
+  if (status.pendingReload || status.updatedWeb) {
+    showFeedNotice('Загружено обновление интерфейса.', {
+      type: 'ota',
+      actionLabel: 'Обновить',
+      onAction: () => location.reload(),
+    });
+    return;
+  }
+  if (status.apkAvailable) {
+    const versionKey = String(status.latestApkVersionCode || status.latestApkVersionName || 'apk');
+    if (sessionStorage.getItem('news_dismissed_apk_notice') === versionKey) return;
+    const label = status.latestApkVersionName ? `Вышла версия ${status.latestApkVersionName}.` : 'Доступно обновление APK.';
+    showFeedNotice(label, {
+      type: 'ota',
+      actionLabel: 'Установить',
+      onAction: async (btn) => {
+        btn.disabled = true;
+        btn.textContent = 'Загрузка…';
+        try {
+          const res = await fetch('/api/ota/install-apk', { method: 'POST' });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(data.error || 'Не удалось скачать APK');
+          btn.textContent = 'Открыто';
+        } catch (err) {
+          btn.disabled = false;
+          btn.textContent = 'Установить';
+          showToast(err.message || 'Ошибка загрузки APK');
+        }
+      },
+      onDismiss: () => {
+        try { sessionStorage.setItem('news_dismissed_apk_notice', versionKey); } catch { /* ignore */ }
+      },
+    });
+  }
+}
+
+async function runAutoOtaCheck({ minIntervalMs = 60 * 1000, allowImmediateReload = true } = {}) {
   if (!window.LentaNative || !els.otaPanel || !state.otaAutoUpdate || !navigator.onLine) return;
   const lastClientCheck = Number(sessionStorage.getItem('news_last_ota_try') || 0);
   if (Date.now() - lastClientCheck < minIntervalMs) return;
@@ -3046,14 +3109,16 @@ async function runAutoOtaCheck({ minIntervalMs = 60 * 1000, allowImmediateReload
     const nextStatus = await checkRes.json();
     applyOtaStatusUi(nextStatus);
     if (nextStatus.updatedWeb) {
-      if (allowImmediateReload && els.readerSheet.hidden && els.sourcesSheet.hidden) {
+      if (allowImmediateReload && canApplyAutoOtaReload()) {
         location.reload();
         return;
       }
       state.pendingAutoOtaReload = true;
       showOtaFeedback(`Загружено обновление v${nextStatus.webVersion}. Оно применится при возврате в ленту.`);
+      presentOtaFeedUpdatePrompt(nextStatus);
     } else if (nextStatus.apkAvailable) {
       showOtaFeedback(`Доступна новая сборка APK (${nextStatus.latestApkVersionName}).`);
+      presentOtaFeedUpdatePrompt(nextStatus);
     }
   } catch { /* ignore background OTA failure */ }
 }
@@ -3065,11 +3130,21 @@ async function initOtaUpdater() {
     if (res.ok) {
       const status = await res.json();
       applyOtaStatusUi(status);
+      if (state.otaAutoUpdate && status.pendingReload) {
+        if (canApplyAutoOtaReload()) {
+          location.reload();
+          return;
+        }
+        state.pendingAutoOtaReload = true;
+        presentOtaFeedUpdatePrompt(status);
+      } else if (state.otaAutoUpdate && status.apkAvailable) {
+        presentOtaFeedUpdatePrompt(status);
+      }
     }
   } catch { /* ignore */ }
   window.setTimeout(() => {
-    runAutoOtaCheck({ minIntervalMs: 60 * 1000, allowImmediateReload: window.scrollY < 40 && state.activeTab !== 'profile' });
-  }, 2500);
+    runAutoOtaCheck({ minIntervalMs: 60 * 1000, allowImmediateReload: true });
+  }, 300);
 }
 
 function bindOtaEvents() {
@@ -3082,6 +3157,9 @@ function bindOtaEvents() {
     localStorage.setItem(STORAGE_OTA_AUTO, state.otaAutoUpdate ? '1' : '0');
     updateOtaAutoSwitchUi();
     showOtaFeedback(state.otaAutoUpdate ? 'Автообновление включено.' : 'Автообновление отключено.');
+    if (state.otaAutoUpdate) {
+      runAutoOtaCheck({ minIntervalMs: 0, allowImmediateReload: false });
+    }
   });
 
   els.btnOtaSave?.addEventListener('click', async () => {
@@ -3613,8 +3691,13 @@ function startApp() {
   window.addEventListener('online', () => fetchFeed(true));
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && navigator.onLine) {
+      if (state.pendingAutoOtaReload && canApplyAutoOtaReload()) {
+        state.pendingAutoOtaReload = false;
+        location.reload();
+        return;
+      }
       if (Date.now() - state.updatedAt > 60 * 1000) fetchFeed(true);
-      runAutoOtaCheck({ minIntervalMs: 3 * 60 * 1000, allowImmediateReload: false });
+      runAutoOtaCheck({ minIntervalMs: 60 * 1000, allowImmediateReload: true });
     }
   });
   els.btnSidebarManage?.addEventListener('click', openSourcesSheet);
@@ -3681,6 +3764,11 @@ function startApp() {
         if (els.profileView) els.profileView.hidden = true;
         if (els.feedContainer) els.feedContainer.hidden = false;
         if (wasProfile) {
+          if (state.pendingAutoOtaReload) {
+            state.pendingAutoOtaReload = false;
+            location.reload();
+            return;
+          }
           if (state.sourcesDirty) {
             state.sourcesDirty = false;
             fetchFeed(true);

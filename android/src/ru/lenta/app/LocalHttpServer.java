@@ -423,6 +423,7 @@ public final class LocalHttpServer {
                 String otaUrl = validateOtaUrl(body.optString("otaUrl", ""));
                 JSONObject cfg = readOtaConfig();
                 cfg.put("otaUrl", otaUrl);
+                cfg.put("otaUrlCleared", otaUrl.isEmpty());
                 cfg.put("lastError", "");
                 writeFileQuiet(otaConfigFile, cfg.toString(2).getBytes(StandardCharsets.UTF_8));
                 sendJson(out, 200, buildOtaStatusJson().toString());
@@ -753,11 +754,14 @@ public final class LocalHttpServer {
         for (int i = 0; i < 4; i++) {
             HttpURLConnection conn = (HttpURLConnection) URI.create(current).toURL().openConnection();
             conn.setInstanceFollowRedirects(false);
+            conn.setUseCaches(false);
             conn.setConnectTimeout(connectTimeoutMs);
             conn.setReadTimeout(readTimeoutMs);
             conn.setRequestProperty("User-Agent", USER_AGENT);
             conn.setRequestProperty("Accept", accept);
             conn.setRequestProperty("Accept-Language", "ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7");
+            conn.setRequestProperty("Cache-Control", "no-cache");
+            conn.setRequestProperty("Pragma", "no-cache");
             int code = conn.getResponseCode();
             if (code >= 300 && code < 400) {
                 String loc = conn.getHeaderField("Location");
@@ -791,7 +795,8 @@ public final class LocalHttpServer {
         String name = clean.startsWith("/") ? clean.substring(1) : clean;
         try {
             byte[] data = readBundledOrOtaAsset(name);
-            sendBytes(out, 200, guessMime(clean), data, "no-cache");
+            String cacheHeader = name.endsWith(".woff2") ? "no-cache" : "no-store, must-revalidate";
+            sendBytes(out, 200, guessMime(clean), data, cacheHeader);
         } catch (Exception e) {
             sendStatus(out, 404, "Not found");
         }
@@ -832,7 +837,11 @@ public final class LocalHttpServer {
     private JSONObject readOtaConfig() {
         if (otaConfigFile.exists()) {
             try (FileInputStream fis = new FileInputStream(otaConfigFile)) {
-                return new JSONObject(new String(readAllBytes(fis, 64 * 1024), StandardCharsets.UTF_8));
+                JSONObject saved = new JSONObject(new String(readAllBytes(fis, 64 * 1024), StandardCharsets.UTF_8));
+                if (!saved.optBoolean("otaUrlCleared", false) && saved.optString("otaUrl", "").trim().isEmpty()) {
+                    saved.put("otaUrl", readBuiltinOtaMeta().optString("defaultOtaUrl", ""));
+                }
+                return saved;
             } catch (Exception ignored) {}
         }
         JSONObject def = new JSONObject();
@@ -1015,7 +1024,8 @@ public final class LocalHttpServer {
             throw new Exception("Укажите HTTPS-адрес манифеста обновлений");
         }
         try {
-            FetchResult res = httpFetch(otaUrl, 512 * 1024, "application/json, */*;q=0.5", 7000);
+            String fetchManifestUrl = otaUrl + (otaUrl.contains("?") ? "&" : "?") + "_ota=" + (System.currentTimeMillis() / 1000L);
+            FetchResult res = httpFetch(fetchManifestUrl, 512 * 1024, "application/json, */*;q=0.5", 7000);
             JSONObject manifest = new JSONObject(new String(res.body, StandardCharsets.UTF_8));
             URI baseUri = URI.create(res.finalUrl);
 
@@ -1060,6 +1070,9 @@ public final class LocalHttpServer {
                 pendingWebReload = true;
                 updatedWeb = true;
                 loadCatalogFromAssets();
+                if (clearWebCacheCallback != null) {
+                    clearWebCacheCallback.run();
+                }
             }
 
             long currentApk = getApkVersionCode();
