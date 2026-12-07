@@ -1,9 +1,9 @@
 {
-  "webVersion": 1796623409,
+  "webVersion": 1796623770,
   "apkVersionCode": 2,
   "apkVersionName": "1.1",
   "apkUrl": "Lenta.apk",
-  "apkSha256": "6707a89f062f9ad92b7359166f808d4e05d6605b485aaed7680cb6f40f6db5e3",
+  "apkSha256": "f7bf6e1da9d2b1004a7e6de98f061b61e635eea66a7917899f2949ff7d1e91b5",
   "files": {
     "index.html": {
       "url": "www/index.html",

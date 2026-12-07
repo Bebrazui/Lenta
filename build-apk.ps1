@@ -52,7 +52,7 @@ $RawApk = Join-Path $BuildDir "raw.apk"
 & $Aapt2 compile --dir (Join-Path $AndroidDir "res") -o $ResZip
 if ($LASTEXITCODE -ne 0) { throw "aapt2 compile failed" }
 
-& $Aapt2 link -o $RawApk -I $PlatformJar --manifest (Join-Path $AndroidDir "AndroidManifest.xml") -A (Join-Path $AndroidDir "assets") --java $GenDir $ResZip --auto-add-overlay
+& $Aapt2 link -o $RawApk -I $PlatformJar --manifest (Join-Path $AndroidDir "AndroidManifest.xml") --java $GenDir $ResZip --auto-add-overlay
 if ($LASTEXITCODE -ne 0) { throw "aapt2 link failed" }
 
 # 3. Compile Java sources
@@ -65,20 +65,21 @@ $ClassFiles = @(Get-ChildItem -Path $ObjDir -Recurse -Filter "*.class" | ForEach
 & $D8 --lib $PlatformJar --min-api 26 --output $DexDir $ClassFiles
 if ($LASTEXITCODE -ne 0) { throw "d8 failed" }
 
-# 5. Inject classes.dex into APK preserving STORED entries (resources.arsc)
+# 5. Add assets (with forward-slash ZIP paths via jar) and classes.dex
 $WithDexApk = Join-Path $BuildDir "with-dex.apk"
-$DexPath = Join-Path $DexDir "classes.dex"
-python -c "
-import zipfile, sys
-src_apk, dst_apk, dex_path = sys.argv[1], sys.argv[2], sys.argv[3]
-with zipfile.ZipFile(src_apk, 'r') as zin, zipfile.ZipFile(dst_apk, 'w') as zout:
-    for info in zin.infolist():
-        data = zin.read(info.filename)
-        zi = zipfile.ZipInfo(info.filename)
-        zi.compress_type = info.compress_type
-        zout.writestr(zi, data, compress_type=info.compress_type)
-    zout.write(dex_path, 'classes.dex', compress_type=zipfile.ZIP_DEFLATED)
-" $RawApk $WithDexApk $DexPath
+$StageDir = Join-Path $BuildDir "stage"
+$StageAssetsWww = Join-Path $StageDir "assets\www"
+New-Item -ItemType Directory -Path $StageAssetsWww -Force | Out-Null
+Copy-Item -Path (Join-Path $AssetsWww "*") -Destination $StageAssetsWww -Recurse -Force
+Copy-Item -Path $RawApk -Destination $WithDexApk -Force
+Push-Location $StageDir
+try {
+    & jar uf $WithDexApk -C "." "assets"
+    if ($LASTEXITCODE -ne 0) { throw "adding assets failed" }
+} finally {
+    Pop-Location
+}
+& jar uf $WithDexApk -C $DexDir "classes.dex"
 if ($LASTEXITCODE -ne 0) { throw "injecting classes.dex failed" }
 
 # 6. Align and sign APK
