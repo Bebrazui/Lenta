@@ -177,6 +177,9 @@ const els = {
   profileRecentList: document.getElementById('profile-recent-list'),
   btnProfileHistoryAll: document.getElementById('btn-profile-history-all'),
   profileCacheMeta: document.getElementById('profile-cache-meta'),
+  profileCacheRing: document.getElementById('profile-cache-ring'),
+  profileCacheRingFill: document.getElementById('profile-cache-ring-fill'),
+  profileCacheRingValue: document.getElementById('profile-cache-ring-value'),
   btnProfileClearCache: document.getElementById('btn-profile-clear-cache'),
 };
 
@@ -4443,6 +4446,58 @@ function renderProfileView({ animateBars = false } = {}) {
   renderProfileRecent();
 }
 
+const CACHE_RING_RADIUS = 30;
+const CACHE_RING_LENGTH = 2 * Math.PI * CACHE_RING_RADIUS;
+
+function cacheRingOffset(percent) {
+  const clamped = Math.max(0, Math.min(100, Number(percent) || 0));
+  return CACHE_RING_LENGTH * (1 - clamped / 100);
+}
+
+function resetCacheRing() {
+  const fill = els.profileCacheRingFill;
+  if (!fill) return;
+  fill.style.transition = 'none';
+  fill.style.strokeDashoffset = String(CACHE_RING_LENGTH);
+  if (els.profileCacheRingValue) els.profileCacheRingValue.textContent = '0%';
+  els.profileCacheRing?.classList.add('is-empty');
+  void fill.getBoundingClientRect();
+  fill.style.transition = '';
+}
+
+function animateCacheRingValue(target) {
+  const el = els.profileCacheRingValue;
+  if (!el) return;
+  const to = Math.round(Math.max(0, Math.min(100, Number(target) || 0)));
+  if (prefersReducedMotion() || typeof requestAnimationFrame !== 'function') {
+    el.textContent = `${to}%`;
+    return;
+  }
+  const started = performance.now();
+  const tick = (now) => {
+    const t = Math.min(1, (now - started) / 900);
+    const eased = 1 - Math.pow(1 - t, 3);
+    el.textContent = `${Math.round(to * eased)}%`;
+    if (t < 1) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+
+function setCacheRing(percent, { animate = true } = {}) {
+  const fill = els.profileCacheRingFill;
+  if (!fill) return;
+  const clamped = Math.max(0, Math.min(100, Number(percent) || 0));
+  els.profileCacheRing?.classList.toggle('is-empty', clamped < 0.1);
+  if (!animate || prefersReducedMotion()) {
+    fill.style.transition = 'none';
+    fill.style.strokeDashoffset = String(cacheRingOffset(clamped));
+    if (els.profileCacheRingValue) els.profileCacheRingValue.textContent = `${Math.round(clamped)}%`;
+    return;
+  }
+  fill.style.strokeDashoffset = String(cacheRingOffset(clamped));
+  animateCacheRingValue(clamped);
+}
+
 async function refreshProfileCacheStats() {
   if (!window.LentaNative || !els.profileCacheMeta) return;
   try {
@@ -4451,8 +4506,13 @@ async function refreshProfileCacheStats() {
     const stats = await res.json();
     const imgText = formatBytesMb(stats.imagesBytes);
     const artText = formatBytesMb(stats.articlesBytes);
+    const imageLimit = Number(stats.maxImageMb) || 0;
+    const articleLimit = Number(stats.maxArticleMb) || 0;
+    const limitMb = imageLimit + articleLimit;
+    const usedMb = ((Number(stats.imagesBytes) || 0) + (Number(stats.articlesBytes) || 0)) / (1024 * 1024);
     els.profileCacheMeta.textContent =
-      `Медиа: ${imgText} (лимит ${stats.maxImageMb} МБ) · Статьи: ${artText} (лимит ${stats.maxArticleMb} МБ) · История: ${state.history.length}`;
+      `Медиа ${imgText} из ${imageLimit} МБ · Статьи ${artText} из ${articleLimit} МБ`;
+    setCacheRing(limitMb > 0 ? (usedMb / limitMb) * 100 : 0);
     if (els.btnProfileClearCache) els.btnProfileClearCache.hidden = false;
   } catch { /* ignore */ }
 }
@@ -4690,6 +4750,7 @@ function startApp() {
         sortControl?.classList.remove('is-hidden-scroll');
         document.querySelector('.topbar')?.classList.remove('is-scrolled');
         renderProfileView({ animateBars: true });
+        resetCacheRing();
         refreshProfileCacheStats();
         window.scrollTo({ top: 0, behavior: 'instant' });
         animatePanelEnter(els.profileView, { y: 12, duration: 220 });

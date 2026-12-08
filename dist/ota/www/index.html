@@ -184,14 +184,19 @@
 
             <div class="profile-section profile-storage-section">
               <div class="settings-section-title">Память устройства</div>
-              <div class="panel-block">
-                <div class="profile-storage-row">
-                  <div class="profile-storage-info">
-                    <div class="profile-storage-title">Локальный кэш</div>
-                    <div class="profile-storage-meta" id="profile-cache-meta">Изображения и статьи кэшируются автоматически с ограничением объёма</div>
-                  </div>
-                  <button type="button" class="mini-btn" id="btn-profile-clear-cache" hidden>Очистить кэш</button>
+              <div class="panel-block profile-cache-block">
+                <div class="cache-ring is-empty" id="profile-cache-ring" aria-hidden="true">
+                  <svg viewBox="0 0 72 72">
+                    <circle class="cache-ring-track" cx="36" cy="36" r="30"></circle>
+                    <circle class="cache-ring-fill" id="profile-cache-ring-fill" cx="36" cy="36" r="30"></circle>
+                  </svg>
+                  <span class="cache-ring-value" id="profile-cache-ring-value">0%</span>
                 </div>
+                <div class="profile-cache-text">
+                  <div class="profile-storage-title">Локальный кэш</div>
+                  <div class="profile-storage-meta" id="profile-cache-meta">Изображения и статьи качаются при чтении</div>
+                </div>
+                <button type="button" class="mini-btn profile-cache-clear" id="btn-profile-clear-cache" hidden>Очистить</button>
               </div>
             </div>
           </div>
