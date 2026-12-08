@@ -174,6 +174,8 @@ const els = {
   profileFavoritesCount: document.getElementById('profile-favorites-count'),
   profileFavSearch: document.getElementById('profile-fav-search'),
   profileFavoritesList: document.getElementById('profile-favorites-list'),
+  profileRecentList: document.getElementById('profile-recent-list'),
+  btnProfileHistoryAll: document.getElementById('btn-profile-history-all'),
   profileCacheMeta: document.getElementById('profile-cache-meta'),
   btnProfileClearCache: document.getElementById('btn-profile-clear-cache'),
 };
@@ -4335,6 +4337,23 @@ function renderProfileInterests(stats) {
   }
 }
 
+function createProfileArticleButton(item, metaText) {
+  const openBtn = document.createElement('button');
+  openBtn.type = 'button';
+  openBtn.className = 'profile-fav-open';
+  const titleEl = document.createElement('div');
+  titleEl.className = 'profile-fav-title';
+  titleEl.textContent = item.title || 'Без заголовка';
+  const metaEl = document.createElement('div');
+  metaEl.className = 'profile-fav-meta';
+  metaEl.textContent = metaText;
+  openBtn.append(titleEl, metaEl);
+  openBtn.addEventListener('click', () => {
+    openArticle(item, null, { fromHistory: true });
+  });
+  return openBtn;
+}
+
 function renderProfileFavorites() {
   if (!els.profileFavoritesList) return;
   if (els.profileFavoritesCount) {
@@ -4369,21 +4388,8 @@ function renderProfileFavorites() {
   for (const bm of list) {
     const row = document.createElement('div');
     row.className = 'profile-fav-row';
-
-    const openBtn = document.createElement('button');
-    openBtn.type = 'button';
-    openBtn.className = 'profile-fav-open';
-    const titleEl = document.createElement('div');
-    titleEl.className = 'profile-fav-title';
-    titleEl.textContent = bm.title || 'Без заголовка';
-    const metaEl = document.createElement('div');
-    metaEl.className = 'profile-fav-meta';
     const dateText = bm.publishedAt ? formatRelativeTime(bm.publishedAt) : 'Сохранённая статья';
-    metaEl.textContent = `${bm.sourceName || 'Источник'} · ${dateText}`;
-    openBtn.append(titleEl, metaEl);
-    openBtn.addEventListener('click', () => {
-      openArticle(bm, null, { fromHistory: true });
-    });
+    const openBtn = createProfileArticleButton(bm, `${bm.sourceName || 'Источник'} · ${dateText}`);
 
     const delBtn = document.createElement('button');
     delBtn.type = 'button';
@@ -4400,6 +4406,33 @@ function renderProfileFavorites() {
   }
 }
 
+function renderProfileRecent() {
+  if (!els.profileRecentList) return;
+  const list = Array.isArray(state.history) ? state.history.slice(0, 6) : [];
+  if (els.btnProfileHistoryAll) {
+    els.btnProfileHistoryAll.hidden = !state.history || state.history.length === 0;
+  }
+  els.profileRecentList.replaceChildren();
+  if (list.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'history-empty';
+    empty.textContent = 'История чтения появится после первых открытых статей.';
+    els.profileRecentList.appendChild(empty);
+    return;
+  }
+  for (const entry of list) {
+    const row = document.createElement('div');
+    row.className = 'profile-fav-row';
+    row.appendChild(
+      createProfileArticleButton(
+        entry,
+        `${entry.sourceName || 'Источник'} · ${formatHistoryDateTime(entry.viewedAt)}`
+      )
+    );
+    els.profileRecentList.appendChild(row);
+  }
+}
+
 function renderProfileView({ animateBars = false } = {}) {
   if (!els.profileView) return;
   const stats = computeProfileStats();
@@ -4407,6 +4440,7 @@ function renderProfileView({ animateBars = false } = {}) {
   renderProfileStats(stats, { animateBars });
   renderProfileInterests(stats);
   renderProfileFavorites();
+  renderProfileRecent();
 }
 
 async function refreshProfileCacheStats() {
@@ -4450,6 +4484,10 @@ function bindProfileEvents() {
 
   els.btnProfileTopicsSettings?.addEventListener('click', () => {
     openSourcesSheet('topics');
+  });
+
+  els.btnProfileHistoryAll?.addEventListener('click', () => {
+    openSourcesSheet('history');
   });
 
   els.btnProfileClearCache?.addEventListener('click', async () => {

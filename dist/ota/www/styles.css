@@ -2741,11 +2741,16 @@ html, body { width: 100%; max-width: 100%; overflow-x: clip; }
 }
 
 .profile-col {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  min-width: 0;
+  display: contents;
 }
+
+.profile-hero { order: 1; }
+.profile-stats-section { order: 2; }
+.profile-activity-block { order: 3; }
+.profile-interests-section { order: 4; }
+.profile-favorites-section { order: 5; }
+.profile-recent-section { order: 6; }
+.profile-storage-section { order: 7; }
 
 @media (min-width: 900px) {
   #sources-sheet .sheet-header {
@@ -2773,7 +2778,8 @@ html, body { width: 100%; max-width: 100%; overflow-x: clip; }
   }
 
   .profile-view {
-    max-width: 1480px;
+    max-width: 1280px;
+    margin: 0 auto;
   }
 
   .profile-desktop-grid {
@@ -2783,13 +2789,30 @@ html, body { width: 100%; max-width: 100%; overflow-x: clip; }
     align-items: start;
   }
 
-  .profile-favorites-list {
+  .profile-col {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    min-width: 0;
+  }
+
+  .profile-stats-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .profile-bar-track {
+    max-width: 38px;
+  }
+
+  .profile-favorites-list,
+  .profile-recent-list {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
     gap: var(--space-2);
   }
 
-  .profile-favorites-list .history-empty {
+  .profile-favorites-list .history-empty,
+  .profile-recent-list .history-empty {
     grid-column: 1 / -1;
   }
 }
@@ -3078,7 +3101,8 @@ html, body { width: 100%; max-width: 100%; overflow-x: clip; }
   color: var(--text-body);
 }
 
-.profile-favorites-list {
+.profile-favorites-list,
+.profile-recent-list {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -3141,6 +3165,11 @@ html, body { width: 100%; max-width: 100%; overflow-x: clip; }
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
+}
+
+.profile-storage-row .mini-btn {
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .profile-storage-info {

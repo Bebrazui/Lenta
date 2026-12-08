@@ -171,7 +171,33 @@
               </div>
             </div>
 
-            <div class="profile-section">
+            <div class="profile-section profile-interests-section">
+              <div class="profile-section-head">
+                <div class="settings-section-title">Увлечения</div>
+                <button type="button" class="mini-btn" id="btn-profile-topics-settings">Приоритет и источники</button>
+              </div>
+              <div class="panel-block">
+                <div class="profile-interests-chips" id="profile-interests-list"></div>
+                <div class="profile-top-sources" id="profile-top-sources"></div>
+              </div>
+            </div>
+
+            <div class="profile-section profile-storage-section">
+              <div class="settings-section-title">Память устройства</div>
+              <div class="panel-block">
+                <div class="profile-storage-row">
+                  <div class="profile-storage-info">
+                    <div class="profile-storage-title">Локальный кэш</div>
+                    <div class="profile-storage-meta" id="profile-cache-meta">Изображения и статьи кэшируются автоматически с ограничением объёма</div>
+                  </div>
+                  <button type="button" class="mini-btn" id="btn-profile-clear-cache" hidden>Очистить кэш</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="profile-col profile-col-main">
+            <div class="profile-section profile-stats-section">
               <div class="settings-section-title">Статистика чтения</div>
               <div class="profile-stats-grid" id="profile-stats-grid">
                 <div class="profile-stat-card">
@@ -205,33 +231,7 @@
               <div class="profile-activity-bars" id="profile-activity-bars"></div>
             </div>
 
-            <div class="profile-section">
-              <div class="settings-section-title">Память устройства</div>
-              <div class="panel-block">
-                <div class="profile-storage-row">
-                  <div class="profile-storage-info">
-                    <div class="profile-storage-title">Локальный кэш</div>
-                    <div class="profile-storage-meta" id="profile-cache-meta">Изображения и статьи кэшируются автоматически с ограничением объёма</div>
-                  </div>
-                  <button type="button" class="mini-btn" id="btn-profile-clear-cache" hidden>Очистить кэш</button>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div class="profile-col profile-col-main">
-            <div class="profile-section">
-              <div class="profile-section-head">
-                <div class="settings-section-title">Увлечения</div>
-                <button type="button" class="mini-btn" id="btn-profile-topics-settings">Приоритет и источники</button>
-              </div>
-              <div class="panel-block">
-                <div class="profile-interests-chips" id="profile-interests-list"></div>
-                <div class="profile-top-sources" id="profile-top-sources"></div>
-              </div>
-            </div>
-
-            <div class="profile-section">
+            <div class="profile-section profile-favorites-section">
               <div class="profile-section-head">
                 <div class="settings-section-title">Избранное</div>
                 <span class="profile-block-meta" id="profile-favorites-count">0</span>
@@ -246,6 +246,16 @@
                   hidden
                 />
                 <div class="profile-favorites-list" id="profile-favorites-list"></div>
+              </div>
+            </div>
+
+            <div class="profile-section profile-recent-section">
+              <div class="profile-section-head">
+                <div class="settings-section-title">Недавно прочитано</div>
+                <button type="button" class="mini-btn" id="btn-profile-history-all" hidden>Вся история</button>
+              </div>
+              <div class="panel-block">
+                <div class="profile-recent-list" id="profile-recent-list"></div>
               </div>
             </div>
           </div>
