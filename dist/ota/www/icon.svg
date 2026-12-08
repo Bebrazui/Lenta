@@ -1,7 +1,25 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
-  <rect width="128" height="128" rx="28" fill="#161615"/>
-  <rect x="24" y="28" width="80" height="72" rx="10" stroke="#F6F5F0" stroke-width="6"/>
-  <rect x="36" y="42" width="56" height="24" rx="4" fill="#B83B24"/>
-  <path d="M36 78H92" stroke="#F6F5F0" stroke-width="6" stroke-linecap="round"/>
-  <path d="M36 90H72" stroke="#98968E" stroke-width="6" stroke-linecap="round"/>
+  <style>
+    .bg { fill: #141414; }
+    .rim { stroke: #242424; }
+    .frame { stroke: #F2F2F2; }
+    .block { fill: #E5E5E5; }
+    .line-a { stroke: #F2F2F2; }
+    .line-b { stroke: #8C8C8C; }
+    @media (prefers-color-scheme: light) {
+      .bg { fill: #F5F5F5; }
+      .rim { stroke: #DCDCDC; }
+      .frame { stroke: #171717; }
+      .block { fill: #171717; }
+      .line-a { stroke: #171717; }
+      .line-b { stroke: #737373; }
+    }
+  </style>
+  <rect class="bg rim" x="1" y="1" width="126" height="126" rx="28" stroke-width="2" />
+  <g transform="translate(64 64) scale(0.75) translate(-64 -64)">
+    <rect class="frame" x="24" y="28" width="80" height="72" rx="11" stroke-width="6" stroke-linejoin="round" />
+    <rect class="block" x="36" y="41" width="56" height="24" rx="5" />
+    <path class="line-a" d="M36 77H92" stroke-width="6" stroke-linecap="round" />
+    <path class="line-b" d="M36 89H72" stroke-width="6" stroke-linecap="round" />
+  </g>
 </svg>
