@@ -2048,7 +2048,7 @@ function updateReaderNavButtons() {
   }
 }
 
-function openReaderByOffset(delta) {
+function openReaderByOffset(delta, { animate = true } = {}) {
   if (els.readerSheet.hidden || !state.currentArticle || state.currentFromHistory) return;
   const list = state.lastRenderedItems || [];
   const idx = list.findIndex((entry) => entry && entry.id === state.currentArticle.id);
@@ -2077,7 +2077,143 @@ function openReaderByOffset(delta) {
   updateReaderNavButtons();
   renderReaderContent(next, null, 0, { loadingFull: shouldAutoLoadFull });
   if (els.readerScroll) els.readerScroll.scrollTop = 0;
+  if (els.readerBody) {
+    els.readerBody.style.transform = '';
+    els.readerBody.style.opacity = '';
+    if (animate && !prefersReducedMotion() && typeof els.readerBody.animate === 'function') {
+      const fromX = delta > 0 ? '28px' : '-28px';
+      els.readerBody.animate(
+        [
+          { opacity: 0, transform: `translate3d(${fromX}, 0, 0)` },
+          { opacity: 1, transform: 'translate3d(0, 0, 0)' },
+        ],
+        { duration: 200, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' }
+      );
+    }
+  }
   if (shouldAutoLoadFull) loadFullArticleIntoReader(next);
+}
+
+function attachReaderArticleSwipe() {
+  const scrollEl = els.readerScroll;
+  const bodyEl = els.readerBody;
+  if (!scrollEl || !bodyEl) return;
+  let startX = 0;
+  let startY = 0;
+  let mode = '';
+  let dx = 0;
+  let busy = false;
+
+  const canNavigate = (delta) => {
+    if (!state.currentArticle || state.currentFromHistory) return false;
+    const list = state.lastRenderedItems || [];
+    const idx = list.findIndex((entry) => entry && entry.id === state.currentArticle.id);
+    return idx >= 0 && Boolean(list[idx + delta]);
+  };
+
+  const resetBody = (animateBack = false) => {
+    const prevTransform = bodyEl.style.transform;
+    const prevOpacity = bodyEl.style.opacity;
+    bodyEl.style.transform = '';
+    bodyEl.style.opacity = '';
+    if (animateBack && prevTransform && !prefersReducedMotion() && typeof bodyEl.animate === 'function') {
+      bodyEl.animate(
+        [
+          { transform: prevTransform, opacity: Number(prevOpacity) || 1 },
+          { transform: 'translate3d(0, 0, 0)', opacity: 1 },
+        ],
+        { duration: 190, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' }
+      );
+    }
+  };
+
+  scrollEl.addEventListener('touchstart', (e) => {
+    if (busy || els.readerSheet.hidden || state.isClosingSheet || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    if (t.clientX <= 44) return;
+    const pre = e.target instanceof Element ? e.target.closest('.reader-text pre') : null;
+    if (pre && pre.scrollWidth > pre.clientWidth + 2) return;
+    if (window.getSelection?.()?.toString().trim()) return;
+    startX = t.clientX;
+    startY = t.clientY;
+    dx = 0;
+    mode = 'pending';
+  }, { passive: true });
+
+  scrollEl.addEventListener('touchmove', (e) => {
+    if (!mode || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    const rawDx = t.clientX - startX;
+    const rawDy = t.clientY - startY;
+    if (mode === 'pending') {
+      if (Math.abs(rawDx) < 10 && Math.abs(rawDy) < 10) return;
+      if (Math.abs(rawDy) > Math.abs(rawDx) * 1.15) {
+        mode = '';
+        return;
+      }
+      if (window.getSelection?.()?.toString().trim()) {
+        mode = '';
+        return;
+      }
+      mode = 'swipe';
+    }
+    if (mode !== 'swipe') return;
+    const delta = rawDx < 0 ? 1 : -1;
+    const allowed = canNavigate(delta);
+    dx = allowed
+      ? Math.max(-220, Math.min(220, rawDx))
+      : Math.max(-36, Math.min(36, rawDx * 0.22));
+    bodyEl.style.transform = `translate3d(${dx}px, 0, 0)`;
+    if (allowed) {
+      const progress = Math.min(1, Math.abs(dx) / Math.max(200, scrollEl.clientWidth * 0.75));
+      bodyEl.style.opacity = String(Math.max(0.45, 1 - progress * 0.45));
+    }
+  }, { passive: true });
+
+  const finishSwipe = () => {
+    if (mode !== 'swipe') {
+      mode = '';
+      dx = 0;
+      return;
+    }
+    mode = '';
+    const finalDx = dx;
+    dx = 0;
+    const delta = finalDx < 0 ? 1 : -1;
+    const threshold = Math.min(84, (scrollEl.clientWidth || window.innerWidth) * 0.22);
+    if (Math.abs(finalDx) >= threshold && canNavigate(delta)) {
+      haptic(8);
+      if (prefersReducedMotion() || typeof bodyEl.animate !== 'function') {
+        resetBody(false);
+        openReaderByOffset(delta, { animate: false });
+        return;
+      }
+      busy = true;
+      const fromTransform = bodyEl.style.transform || `translate3d(${finalDx}px, 0, 0)`;
+      const fromOpacity = Number(bodyEl.style.opacity) || 0.8;
+      const exitX = delta > 0 ? '-28%' : '28%';
+      const anim = bodyEl.animate(
+        [
+          { transform: fromTransform, opacity: fromOpacity },
+          { transform: `translate3d(${exitX}, 0, 0)`, opacity: 0 },
+        ],
+        { duration: 110, easing: 'ease-out', fill: 'forwards' }
+      );
+      const complete = () => {
+        try { anim.cancel(); } catch { /* ignore */ }
+        busy = false;
+        resetBody(false);
+        openReaderByOffset(delta, { animate: true });
+      };
+      anim.onfinish = complete;
+      anim.oncancel = () => { busy = false; resetBody(false); };
+    } else {
+      resetBody(true);
+    }
+  };
+
+  scrollEl.addEventListener('touchend', finishSwipe, { passive: true });
+  scrollEl.addEventListener('touchcancel', finishSwipe, { passive: true });
 }
 
 function openArticle(item, cardEl, { fromHistory = false } = {}) {
@@ -2278,6 +2414,10 @@ function closeSheets({ fromPopState = false, immediate = false } = {}) {
     els.sourcesSheet.hidden = true;
     els.readerSheet.style.transform = '';
     els.sourcesSheet.style.transform = '';
+    if (els.readerBody) {
+      els.readerBody.style.transform = '';
+      els.readerBody.style.opacity = '';
+    }
     state.currentArticle = null;
     state.openedFromSources = false;
     state.originCard = null;
@@ -4676,6 +4816,7 @@ function startApp() {
   bindEvents();
   initPullToRefresh();
   attachSwipeBack(els.readerSheet);
+  attachReaderArticleSwipe();
   attachSwipeBack(els.sourcesSheet);
   registerServiceWorker();
   renderSourcesList();
