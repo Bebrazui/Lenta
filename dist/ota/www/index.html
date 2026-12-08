@@ -133,6 +133,16 @@
       </header>
 
       <main class="feed-container" id="feed-container">
+        <div class="ptr-indicator" id="ptr-indicator" aria-hidden="true">
+          <div class="ptr-circle">
+            <svg class="ptr-page-svg" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+              <rect class="ptr-page-frame" x="2.5" y="2.5" width="13" height="13" rx="2.5" />
+              <rect class="ptr-page-head" x="5" y="5" width="8" height="3" rx="0.8" fill="currentColor" stroke="none" />
+              <line class="ptr-line-1" x1="5" y1="10.5" x2="13" y2="10.5" />
+              <line class="ptr-line-2" x1="5" y1="13" x2="10.5" y2="13" />
+            </svg>
+          </div>
+        </div>
         <div class="notice-banner" id="errors-banner" hidden></div>
         <div class="feed-grid" id="feed-list"></div>
       </main>
@@ -429,7 +439,8 @@
               class="flat-input"
               placeholder="Название (необязательно)"
             />
-            <select id="source-topic-select" class="flat-input" aria-label="Тема источника"></select>
+            <input type="hidden" id="source-topic-select" value="ai" />
+            <div class="topic-picker" id="source-topic-picker" data-placeholder="Тема источника"></div>
             <button type="submit" class="action-primary" id="btn-add-source">Проверить и добавить</button>
             <p class="form-feedback" id="source-feedback" hidden></p>
           </form>

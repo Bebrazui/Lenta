@@ -135,6 +135,8 @@ const els = {
   btnImportBackup: document.getElementById('btn-import-backup'),
   importFileInput: document.getElementById('import-file-input'),
   backupFeedback: document.getElementById('backup-feedback'),
+  ptrIndicator: document.getElementById('ptr-indicator'),
+  sourceTopicPicker: document.getElementById('source-topic-picker'),
   historySearchInput: document.getElementById('history-search-input'),
   btnHistoryClear: document.getElementById('btn-history-clear'),
   historyList: document.getElementById('history-list'),
@@ -870,6 +872,128 @@ function closeAllCardMenus() {
   }
 }
 
+let activeCardContext = null;
+
+function buildCardActionDefs(item, card) {
+  return [
+    {
+      id: 'hide',
+      label: 'Не интересно',
+      icon: 'eye-off',
+      handler: () => {
+        markAsRead(item);
+        retireReadCard(card, { forceRemove: true });
+        showToast('Скрыто из ленты', {
+          actionLabel: 'Вернуть',
+          durationMs: 4200,
+          onAction: () => {
+            unmarkAsRead(item);
+            renderFeed();
+          },
+        });
+      },
+    },
+    { id: 'share', label: 'Поделиться', icon: 'share', handler: () => shareArticle(item) },
+    { id: 'download', label: 'Скачать', icon: 'download', handler: () => downloadArticleOffline(item, card) },
+  ];
+}
+
+function closeCardContextMenu(immediate = false) {
+  if (!activeCardContext) return;
+  const { backdrop, clone, menu, origCard } = activeCardContext;
+  activeCardContext = null;
+  if (origCard) origCard.style.visibility = '';
+  if (immediate || prefersReducedMotion()) {
+    backdrop.remove();
+    clone.remove();
+    menu.remove();
+    return;
+  }
+  backdrop.classList.remove('is-open');
+  clone.classList.remove('is-open');
+  menu.classList.remove('is-open');
+  window.setTimeout(() => {
+    backdrop.remove();
+    clone.remove();
+    menu.remove();
+  }, 190);
+}
+
+function openCardContextMenu(card, item) {
+  if (!card || !item) return;
+  closeCardContextMenu(true);
+  closeAllCardMenus();
+  const rect = card.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return;
+
+  haptic(12);
+  const backdrop = document.createElement('div');
+  backdrop.className = 'card-context-backdrop';
+
+  const clone = card.cloneNode(true);
+  clone.classList.remove('is-pressing', 'has-menu-open');
+  clone.classList.add('card-context-clone');
+  clone.style.left = `${Math.round(rect.left)}px`;
+  clone.style.top = `${Math.round(rect.top)}px`;
+  clone.style.width = `${Math.round(rect.width)}px`;
+  clone.style.height = `${Math.round(rect.height)}px`;
+  const cloneMore = clone.querySelector('.card-more-wrap');
+  if (cloneMore) cloneMore.remove();
+
+  const menu = document.createElement('div');
+  menu.className = 'card-context-menu';
+  menu.setAttribute('role', 'menu');
+  for (const def of buildCardActionDefs(item, card)) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'card-menu-item';
+    btn.setAttribute('role', 'menuitem');
+    btn.append(createSvgIcon(def.icon), document.createTextNode(def.label));
+    btn.addEventListener('click', () => {
+      haptic(6);
+      closeCardContextMenu(false);
+      def.handler();
+    });
+    menu.appendChild(btn);
+  }
+
+  document.body.append(backdrop, clone, menu);
+
+  const menuRect = menu.getBoundingClientRect();
+  const menuW = Math.max(210, menuRect.width || 210);
+  const menuH = menuRect.height || 136;
+  const pad = 12;
+  let menuLeft = rect.right - menuW;
+  if (menuLeft < pad) menuLeft = Math.min(rect.left, window.innerWidth - menuW - pad);
+  menuLeft = Math.max(pad, Math.min(window.innerWidth - menuW - pad, menuLeft));
+
+  let shiftY = 0;
+  let menuTop = rect.bottom + 8;
+  const spaceBelow = window.innerHeight - rect.bottom - pad;
+  const spaceAbove = rect.top - pad;
+  if (spaceBelow < menuH + 8) {
+    if (spaceAbove >= menuH + 8) {
+      menuTop = rect.top - menuH - 8;
+    } else {
+      shiftY = Math.min(0, window.innerHeight - pad - menuH - 10 - rect.bottom);
+      menuTop = rect.bottom + shiftY + 8;
+    }
+  }
+  clone.style.setProperty('--ctx-shift-y', `${Math.round(shiftY)}px`);
+  menu.style.left = `${Math.round(menuLeft)}px`;
+  menu.style.top = `${Math.round(Math.max(pad, menuTop))}px`;
+
+  card.style.visibility = 'hidden';
+  activeCardContext = { backdrop, clone, menu, origCard: card };
+  backdrop.addEventListener('click', () => closeCardContextMenu(false));
+
+  requestAnimationFrame(() => {
+    backdrop.classList.add('is-open');
+    clone.classList.add('is-open');
+    menu.classList.add('is-open');
+  });
+}
+
 async function shareArticle(item) {
   const url = item.link || '';
   const title = item.title || 'Новость';
@@ -1065,28 +1189,7 @@ function createNewsCard(item, isLead) {
   menu.setAttribute('role', 'menu');
   menu.hidden = true;
 
-  const menuDefs = [
-    {
-      id: 'hide',
-      label: 'Не интересно',
-      icon: 'eye-off',
-      handler: () => {
-        markAsRead(item);
-        retireReadCard(card, { forceRemove: true });
-        showToast('Скрыто из ленты', {
-          actionLabel: 'Вернуть',
-          durationMs: 4200,
-          onAction: () => {
-            unmarkAsRead(item);
-            renderFeed();
-          },
-        });
-      },
-    },
-    { id: 'share', label: 'Поделиться', icon: 'share', handler: () => shareArticle(item) },
-    { id: 'download', label: 'Скачать', icon: 'download', handler: () => downloadArticleOffline(item, card) },
-  ];
-  for (const def of menuDefs) {
+  for (const def of buildCardActionDefs(item, card)) {
     const mi = document.createElement('button');
     mi.type = 'button';
     mi.className = 'card-menu-item';
@@ -1119,16 +1222,52 @@ function createNewsCard(item, isLead) {
   body.appendChild(footer);
   card.appendChild(body);
 
+  let longPressTimer = 0;
+  let pressStartX = 0;
+  let pressStartY = 0;
+
+  const cancelLongPress = () => {
+    if (longPressTimer) {
+      clearTimeout(longPressTimer);
+      longPressTimer = 0;
+    }
+    card.classList.remove('is-pressing');
+  };
+
   card.addEventListener('pointerdown', (e) => {
     if (e.target.closest('.bookmark-btn, .card-more-wrap')) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    pressStartX = e.clientX;
+    pressStartY = e.clientY;
+    cancelLongPress();
     card.classList.add('is-pressing');
+    longPressTimer = window.setTimeout(() => {
+      longPressTimer = 0;
+      card.classList.remove('is-pressing');
+      card.dataset.suppressClickUntil = String(Date.now() + 650);
+      openCardContextMenu(card, item);
+    }, 420);
   });
-  const releasePress = () => card.classList.remove('is-pressing');
-  card.addEventListener('pointerup', releasePress);
-  card.addEventListener('pointercancel', releasePress);
-  card.addEventListener('pointerleave', releasePress);
 
-  card.addEventListener('click', () => openArticle(item, card));
+  card.addEventListener('pointermove', (e) => {
+    if (!longPressTimer) return;
+    if (Math.hypot(e.clientX - pressStartX, e.clientY - pressStartY) > 8) {
+      cancelLongPress();
+    }
+  });
+  card.addEventListener('pointerup', cancelLongPress);
+  card.addEventListener('pointercancel', cancelLongPress);
+  card.addEventListener('pointerleave', cancelLongPress);
+
+  card.addEventListener('click', (e) => {
+    const suppressUntil = Number(card.dataset.suppressClickUntil || 0);
+    if (suppressUntil > Date.now()) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    openArticle(item, card);
+  });
   return card;
 }
 
@@ -2300,6 +2439,7 @@ async function importOpmlFeeds(xmlText) {
   }
   saveJsonStorage(STORAGE_SOURCES_CACHE, state.sources);
   renderSourcesList();
+  renderTopicSelect();
   renderSidebar();
   state.sourcesDirty = true;
   showBackupFeedback(`OPML: добавлено ${added}${failed ? `, пропущено ${failed}` : ''}.`);
@@ -2364,6 +2504,7 @@ async function importJsonBackup(jsonText) {
     }
   }
   renderSourcesList();
+  renderTopicSelect();
   renderSidebar();
   if (state.activeTab === 'profile') renderProfileView();
   state.sourcesDirty = true;
@@ -2523,9 +2664,18 @@ function bindEvents() {
 
   document.addEventListener('click', (e) => {
     if (!e.target.closest('.card-more-wrap')) closeAllCardMenus();
+    if (!e.target.closest('.topic-picker')) closeAllTopicPickers();
   });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
+      if (activeCardContext) {
+        closeCardContextMenu(false);
+        return;
+      }
+      if (document.querySelector('.topic-picker.is-open')) {
+        closeAllTopicPickers();
+        return;
+      }
       const hadMenu = Boolean(document.querySelector('.card-menu:not([hidden])'));
       if (hadMenu) {
         closeAllCardMenus();
@@ -2722,6 +2872,14 @@ function registerServiceWorker() {
 }
 
 window.__lentaHandleBack = () => {
+  if (activeCardContext) {
+    closeCardContextMenu(false);
+    return true;
+  }
+  if (document.querySelector('.topic-picker.is-open')) {
+    closeAllTopicPickers();
+    return true;
+  }
   if (!els.readerSheet.hidden || !els.sourcesSheet.hidden) {
     closeSheets({ fromPopState: false });
     return true;
@@ -2956,14 +3114,107 @@ function renderSidebar() {
     els.sidebarSources.appendChild(wrap);
   }
 }
-function renderTopicSelect() {
-  els.sourceTopicSelect.replaceChildren();
-  for (const topic of state.topics) {
-    const option = document.createElement('option');
-    option.value = topic.id;
-    option.textContent = topic.label;
-    els.sourceTopicSelect.appendChild(option);
+function closeAllTopicPickers(exceptEl = null) {
+  for (const picker of document.querySelectorAll('.topic-picker.is-open')) {
+    if (exceptEl && picker === exceptEl) continue;
+    picker.classList.remove('is-open', 'is-up');
+    const btn = picker.querySelector('.topic-picker-btn');
+    const menu = picker.querySelector('.topic-picker-menu');
+    if (btn) btn.setAttribute('aria-expanded', 'false');
+    if (menu) menu.hidden = true;
   }
+}
+
+function createTopicPicker({ container = null, options = [], value = '', ariaLabel = 'Тема', compact = false, onChange = null } = {}) {
+  const root = container || document.createElement('div');
+  root.className = 'topic-picker' + (compact ? ' is-compact' : '');
+  root.replaceChildren();
+
+  let currentValue = options.some((o) => o.value === value) ? value : (options[0]?.value || '');
+  const currentOption = () => options.find((o) => o.value === currentValue) || options[0] || { value: '', label: ariaLabel };
+
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'topic-picker-btn';
+  btn.setAttribute('aria-haspopup', 'listbox');
+  btn.setAttribute('aria-expanded', 'false');
+  btn.setAttribute('aria-label', ariaLabel);
+
+  const labelEl = document.createElement('span');
+  labelEl.className = 'topic-picker-label';
+  labelEl.textContent = currentOption().label;
+
+  const caret = createSvgIcon('arrow-down');
+  caret.classList.add('topic-picker-caret');
+  btn.append(labelEl, caret);
+
+  const menu = document.createElement('div');
+  menu.className = 'topic-picker-menu';
+  menu.setAttribute('role', 'listbox');
+  menu.hidden = true;
+
+  for (const opt of options) {
+    const optBtn = document.createElement('button');
+    optBtn.type = 'button';
+    optBtn.className = 'topic-picker-opt' + (opt.value === currentValue ? ' is-selected' : '');
+    optBtn.setAttribute('role', 'option');
+    optBtn.setAttribute('aria-selected', opt.value === currentValue ? 'true' : 'false');
+    optBtn.textContent = opt.label;
+    optBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      currentValue = opt.value;
+      labelEl.textContent = opt.label;
+      for (const node of menu.querySelectorAll('.topic-picker-opt')) {
+        const selected = node === optBtn;
+        node.classList.toggle('is-selected', selected);
+        node.setAttribute('aria-selected', selected ? 'true' : 'false');
+      }
+      closeAllTopicPickers();
+      if (typeof onChange === 'function') onChange(opt.value);
+    });
+    menu.appendChild(optBtn);
+  }
+
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const wasOpen = root.classList.contains('is-open');
+    closeAllTopicPickers(root);
+    if (wasOpen) {
+      root.classList.remove('is-open', 'is-up');
+      btn.setAttribute('aria-expanded', 'false');
+      menu.hidden = true;
+      return;
+    }
+    const rect = btn.getBoundingClientRect();
+    const openUp = window.innerHeight - rect.bottom < 220 && rect.top > 220;
+    root.classList.toggle('is-up', openUp);
+    root.classList.add('is-open');
+    btn.setAttribute('aria-expanded', 'true');
+    menu.hidden = false;
+  });
+
+  root.append(btn, menu);
+  return root;
+}
+
+function renderTopicSelect() {
+  if (!els.sourceTopicPicker || !els.sourceTopicSelect) return;
+  const options = state.topics.map((t) => ({ value: t.id, label: t.label }));
+  if (options.length === 0) return;
+  const current = options.some((o) => o.value === els.sourceTopicSelect.value)
+    ? els.sourceTopicSelect.value
+    : options[0].value;
+  els.sourceTopicSelect.value = current;
+  createTopicPicker({
+    container: els.sourceTopicPicker,
+    options,
+    value: current,
+    ariaLabel: 'Тема источника',
+    compact: false,
+    onChange: (val) => {
+      els.sourceTopicSelect.value = val;
+    },
+  });
 }
 function getFilteredItems() {
   let list;
@@ -3048,21 +3299,18 @@ function renderSourcesList() {
     const controls = document.createElement('div');
     controls.className = 'source-item-controls';
 
-    const topicSel = document.createElement('select');
-    topicSel.className = 'source-topic-select';
-    topicSel.setAttribute('aria-label', 'Тема для ' + currentName);
-    for (const t of state.topics) {
-      const opt = document.createElement('option');
-      opt.value = t.id;
-      opt.textContent = t.label;
-      topicSel.appendChild(opt);
-    }
-    const customOpt = document.createElement('option');
-    customOpt.value = 'custom';
-    customOpt.textContent = 'Другое';
-    topicSel.appendChild(customOpt);
-    topicSel.value = state.topics.some((t) => t.id === source.topic) ? source.topic : 'custom';
-    topicSel.addEventListener('change', () => updateSourceMeta(source.id, { topic: topicSel.value }));
+    const topicOptions = [
+      ...state.topics.map((t) => ({ value: t.id, label: t.label })),
+      { value: 'custom', label: 'Другое' },
+    ];
+    const initialTopic = state.topics.some((t) => t.id === source.topic) ? source.topic : 'custom';
+    const topicPicker = createTopicPicker({
+      options: topicOptions,
+      value: initialTopic,
+      ariaLabel: 'Тема для ' + currentName,
+      compact: true,
+      onChange: (val) => updateSourceMeta(source.id, { topic: val }),
+    });
 
     const renameBtn = document.createElement('button');
     renameBtn.type = 'button';
@@ -3108,7 +3356,7 @@ function renderSourcesList() {
     thumb.className = 'switch-thumb';
     toggle.appendChild(thumb);
     toggle.addEventListener('click', () => toggleSource(source.id, !enabled));
-    controls.append(topicSel, renameBtn, toggle);
+    controls.append(topicPicker, renameBtn, toggle);
     if (!state.catalog.some((entry) => entry.id === source.id)) {
       const remove = document.createElement('button');
       remove.type = 'button';
@@ -4222,15 +4470,118 @@ function bindProfileEvents() {
   });
 }
 
+function initPullToRefresh() {
+  const ptr = els.ptrIndicator;
+  if (!ptr) return;
+  let startX = 0;
+  let startY = 0;
+  let pulling = false;
+  let locked = false;
+  let readyHapticSent = false;
+  let currentDist = 0;
+  const TRIGGER_DIST = 62;
+  const MAX_DIST = 82;
+
+  const setProgress = (dist, { loading = false, transition = false } = {}) => {
+    const p = Math.max(0, Math.min(1, dist / TRIGGER_DIST));
+    ptr.style.transition = transition ? 'height 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease' : '';
+    ptr.style.height = `${Math.round(dist)}px`;
+    ptr.style.opacity = loading ? '1' : String(Math.min(1, p * 1.8));
+    ptr.style.setProperty('--ptr-frame-offset', String(Math.round((1 - p) * 52)));
+    ptr.style.setProperty('--ptr-head-opacity', String((0.25 + p * 0.75).toFixed(2)));
+    ptr.style.setProperty('--ptr-line-offset', String(Math.round((1 - p) * 10)));
+    ptr.classList.toggle('is-ready', !loading && p >= 1);
+    ptr.classList.toggle('is-loading', loading);
+  };
+
+  document.addEventListener('touchstart', (e) => {
+    if (e.touches.length !== 1) return;
+    if (
+      state.ptrLoading
+      || window.scrollY > 1
+      || !els.readerSheet.hidden
+      || !els.sourcesSheet.hidden
+      || isSearchOpen()
+      || state.activeTab === 'profile'
+      || activeCardContext
+    ) {
+      locked = true;
+      return;
+    }
+    startX = e.touches[0].clientX;
+    startY = e.touches[0].clientY;
+    pulling = false;
+    locked = false;
+    readyHapticSent = false;
+    currentDist = 0;
+  }, { passive: true });
+
+  document.addEventListener('touchmove', (e) => {
+    if (locked || state.ptrLoading || e.touches.length !== 1) return;
+    const dx = e.touches[0].clientX - startX;
+    const dy = e.touches[0].clientY - startY;
+    if (!pulling) {
+      if (dy < -4 || Math.abs(dx) > Math.abs(dy) + 4 || window.scrollY > 1) {
+        locked = true;
+        return;
+      }
+      if (dy > 8) {
+        pulling = true;
+      } else {
+        return;
+      }
+    }
+    e.preventDefault();
+    currentDist = Math.min(MAX_DIST, (dy - 8) * 0.48);
+    if (currentDist >= TRIGGER_DIST && !readyHapticSent) {
+      readyHapticSent = true;
+      haptic(8);
+    } else if (currentDist < TRIGGER_DIST) {
+      readyHapticSent = false;
+    }
+    setProgress(currentDist, { loading: false, transition: false });
+  }, { passive: false });
+
+  const endPull = async () => {
+    if (!pulling) {
+      locked = false;
+      return;
+    }
+    pulling = false;
+    locked = false;
+    if (currentDist >= TRIGGER_DIST && navigator.onLine) {
+      state.ptrLoading = true;
+      setProgress(52, { loading: true, transition: true });
+      try {
+        await Promise.all([
+          fetchFeed(true),
+          new Promise((resolve) => setTimeout(resolve, 600)),
+        ]);
+      } finally {
+        state.ptrLoading = false;
+        setProgress(0, { loading: false, transition: true });
+      }
+    } else {
+      setProgress(0, { loading: false, transition: true });
+    }
+    currentDist = 0;
+  };
+
+  document.addEventListener('touchend', endPull, { passive: true });
+  document.addEventListener('touchcancel', endPull, { passive: true });
+}
+
 function startApp() {
   initTheme();
   applyReaderFontSize(state.fontSize);
   updateFeedPrefsUi();
   bindEvents();
+  initPullToRefresh();
   attachSwipeBack(els.readerSheet);
   attachSwipeBack(els.sourcesSheet);
   registerServiceWorker();
   renderSourcesList();
+  renderTopicSelect();
   renderSidebar();
   if (state.items.length) { if (state.updatedAt) updateFeedTimestamp(state.updatedAt); renderFeed(); }
   window.setInterval(() => { if (!document.hidden && navigator.onLine) fetchFeed(true); }, AUTO_REFRESH_MS);
@@ -4246,6 +4597,7 @@ function startApp() {
       runAutoOtaCheck({ minIntervalMs: 60 * 1000, allowImmediateReload: true });
     }
   });
+  els.sourcesScroll?.addEventListener('scroll', () => closeAllTopicPickers(), { passive: true });
   els.btnSidebarManage?.addEventListener('click', openSourcesSheet);
   els.historySearchInput?.addEventListener('input', () => {
     state.historyQuery = els.historySearchInput.value;
