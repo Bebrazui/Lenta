@@ -302,13 +302,6 @@ img {
   stroke-linecap: round;
   stroke-linejoin: round;
   flex-shrink: 0;
-  transition: transform 0.32s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-@media (hover: hover) {
-  .wordmark:hover .wordmark-icon {
-    transform: rotate(-6deg);
-  }
 }
 
 /* Макет Workbench */
@@ -750,32 +743,15 @@ img {
   transform: rotate(0deg);
 }
 
-#btn-sources .ico line,
-#btn-sources .ico circle,
-#btn-sidebar-manage .ico line,
-#btn-sidebar-manage .ico circle,
-#btn-desktop-profile .ico circle {
-  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+#btn-sources .ico,
+#btn-sidebar-manage .ico {
+  transform-origin: center;
+  transition: transform 0.42s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-#btn-sources:active .ico line:nth-of-type(2),
-#btn-sidebar-manage:active .ico line:nth-of-type(2) {
-  transform: translateX(1.5px);
-}
-
-#btn-sources:active .ico circle,
-#btn-sidebar-manage:active .ico circle {
-  transform: translateX(-2.5px);
-}
-
-#btn-sources:active .ico line:nth-of-type(3),
-#btn-sidebar-manage:active .ico line:nth-of-type(3) {
-  transform: translateX(1px);
-}
-
-#btn-desktop-profile.is-active .ico circle,
-#btn-desktop-profile:active .ico circle {
-  transform: translateY(-0.7px);
+#btn-sources:active .ico,
+#btn-sidebar-manage:active .ico {
+  transform: rotate(60deg);
 }
 
 @media (hover: hover) {
@@ -791,23 +767,9 @@ img {
     transform: rotate(90deg);
   }
 
-  #btn-sources:hover .ico line:nth-of-type(2),
-  #btn-sidebar-manage:hover .ico line:nth-of-type(2) {
-    transform: translateX(1.5px);
-  }
-
-  #btn-sources:hover .ico circle,
-  #btn-sidebar-manage:hover .ico circle {
-    transform: translateX(-2.5px);
-  }
-
-  #btn-sources:hover .ico line:nth-of-type(3),
-  #btn-sidebar-manage:hover .ico line:nth-of-type(3) {
-    transform: translateX(1px);
-  }
-
-  #btn-desktop-profile:hover .ico circle {
-    transform: translateY(-0.7px);
+  #btn-sources:hover .ico,
+  #btn-sidebar-manage:hover .ico {
+    transform: rotate(45deg);
   }
 }
 
@@ -2940,7 +2902,7 @@ html, body { width: 100%; max-width: 100%; overflow-x: clip; }
 @keyframes skeleton-shimmer { 0% { background-position: 100% 0; } 100% { background-position: -120% 0; } }
 @media (prefers-reduced-motion: reduce) {
   .skeleton-media, .skeleton-line, .bookmark-btn.is-saved .ico, #btn-reader-bookmark[aria-pressed="true"] .ico { animation: none; }
-  .search-bar, .brand-cluster, .topbar-actions, .theme-icon-wrap, .theme-icon-wrap svg, #btn-search-toggle .ico, #btn-refresh .ico, #btn-search-clear .ico, .search-bar-ico, #btn-sources .ico line, #btn-sources .ico circle, #btn-sidebar-manage .ico line, #btn-sidebar-manage .ico circle, #btn-desktop-profile .ico circle, .wordmark-icon, .bookmark-btn .ico, .bookmark-btn .ico path, #btn-reader-bookmark .ico, #btn-reader-bookmark .ico path, .card-more-btn .ico, .sheet-back-btn .ico, #btn-reader-prev .ico, #btn-reader-next .ico, #btn-reader-external .ico path, .profile-chart-tooltip, .card-context-backdrop, .card-context-clone, .card-context-menu, .seg-thumb, .seg-thumb-fill, .seg-btn { transition: none; }
+  .search-bar, .brand-cluster, .topbar-actions, .theme-icon-wrap, .theme-icon-wrap svg, #btn-search-toggle .ico, #btn-refresh .ico, #btn-search-clear .ico, .search-bar-ico, #btn-sources .ico, #btn-sidebar-manage .ico, .bookmark-btn .ico, .bookmark-btn .ico path, #btn-reader-bookmark .ico, #btn-reader-bookmark .ico path, .card-more-btn .ico, .sheet-back-btn .ico, #btn-reader-prev .ico, #btn-reader-next .ico, #btn-reader-external .ico path, .profile-chart-tooltip, .card-context-backdrop, .card-context-clone, .card-context-menu, .seg-thumb, .seg-thumb-fill, .seg-btn { transition: none; }
   .ptr-indicator.is-loading .ptr-line-1, .ptr-indicator.is-loading .ptr-line-2 { animation: none; }
 }
 
