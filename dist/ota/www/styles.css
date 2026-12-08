@@ -2158,6 +2158,10 @@ img {
   cursor: pointer;
 }
 
+.mini-btn[hidden] {
+  display: none;
+}
+
 .mini-btn:disabled {
   opacity: 0.28;
   cursor: default;
