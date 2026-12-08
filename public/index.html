@@ -15,14 +15,11 @@
     <aside class="sidebar" id="desktop-sidebar" aria-label="Темы и источники">
       <div class="sidebar-top">
         <span class="wordmark">
-          <svg class="wordmark-icon" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M6 6L14 6" />
-            <path d="M6 10H18" />
-            <path d="M13 14L18 14" />
-            <path d="M13 18L18 18" />
-            <path d="M2 21.4V2.6C2 2.26863 2.26863 2 2.6 2H18.2515C18.4106 2 18.5632 2.06321 18.6757 2.17574L21.8243 5.32426C21.9368 5.43679 22 5.5894 22 5.74853V21.4C22 21.7314 21.7314 22 21.4 22H2.6C2.26863 22 2 21.7314 2 21.4Z" />
-            <path d="M6 18V14H9V18H6Z" />
-            <path d="M18 2V5.4C18 5.73137 18.2686 6 18.6 6H22" />
+          <svg class="wordmark-icon" viewBox="0 0 18 18" aria-hidden="true">
+            <rect x="2" y="2.5" width="14" height="13" rx="2.5" />
+            <rect x="4.5" y="5" width="9" height="3.5" rx="1" fill="currentColor" stroke="none" />
+            <line x1="4.5" y1="10.8" x2="13.5" y2="10.8" />
+            <line x1="4.5" y1="13" x2="10" y2="13" />
           </svg>
           <span>Лента</span>
         </span>
@@ -40,8 +37,8 @@
           <div class="sidebar-section-head">
             <span class="sidebar-heading">Источники</span>
             <button type="button" class="icon-btn sidebar-add-btn" id="btn-sidebar-add" aria-label="Добавить источник" title="Добавить источник">
-              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M6 12H12M18 12H12M12 12V6M12 12V18" />
+              <svg class="ico" viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M8 3.2v9.6M3.2 8h9.6" />
               </svg>
             </button>
           </div>
@@ -49,20 +46,27 @@
         </div>
       </div>
       <div class="sidebar-footer">
-        <button type="button" class="sidebar-mark-btn" id="btn-sidebar-mark-read" title="Отметить видимую ленту прочитанной">
-          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M1.5 12.5L5.57574 16.5757C5.81005 16.8101 6.18995 16.8101 6.42426 16.5757L9 14" />
-            <path d="M16 7L12 11" />
-            <path d="M7 12L11.5757 16.5757C11.8101 16.8101 12.1899 16.8101 12.4243 16.5757L22 7" />
+        <button type="button" class="sidebar-footer-btn" id="btn-sidebar-mark-read" title="Отметить видимые статьи прочитанными">
+          <svg class="ico" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M2.2 8.4 5.2 11.4 10.6 5.2" />
+            <path d="M7.6 11.4 13.8 4.6" />
           </svg>
           <span>Прочитать всё</span>
         </button>
-        <button type="button" class="icon-btn sidebar-manage-btn" id="btn-sidebar-manage" aria-label="Настройки ленты" title="Настройки ленты">
-          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M12 15C13.6569 15 15 13.6569 15 12C15 10.3431 13.6569 9 12 9C10.3431 9 9 10.3431 9 12C9 13.6569 10.3431 15 12 15Z" />
-            <path d="M19.6224 10.3954L18.5247 7.7448L20 6L18 4L16.2647 5.48295L13.5578 4.36974L12.9353 2H10.981L10.3491 4.40113L7.70441 5.51596L6 4L4 6L5.45337 7.78885L4.3725 10.4463L2 11V13L4.40111 13.6555L5.51575 16.2997L4 18L6 20L7.79116 18.5403L10.397 19.6123L11 22H13L13.6045 19.6132L16.2551 18.5155C16.6969 18.8313 18 20 18 20L20 18L18.5159 16.2494L19.6139 13.598L21.9999 12.9772L22 11L19.6224 10.3954Z" />
-          </svg>
-        </button>
+        <div class="sidebar-footer-actions">
+          <button type="button" class="icon-btn sidebar-manage-btn" id="btn-sidebar-hide-read" aria-label="Скрывать прочитанное" aria-pressed="true" title="Скрывать прочитанное">
+            <svg class="ico" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M2.2 8s2.3-3.6 5.8-3.6S13.8 8 13.8 8s-2.3 3.6-5.8 3.6S2.2 8 2.2 8Z" />
+              <circle cx="8" cy="8" r="1.7" />
+            </svg>
+          </button>
+          <button type="button" class="icon-btn sidebar-manage-btn" id="btn-sidebar-manage" aria-label="Настройки ленты" title="Настройки ленты">
+            <svg class="ico" viewBox="0 0 16 16" aria-hidden="true">
+              <circle cx="8" cy="8" r="1.9" />
+              <path d="M6.56,4.05L6.69,2.14L9.31,2.14L9.44,4.05L10.70,4.78L12.42,3.94L13.73,6.21L12.14,7.27L12.14,8.73L13.73,9.79L12.42,12.06L10.70,11.22L9.44,11.95L9.31,13.86L6.69,13.86L6.56,11.95L5.30,11.22L3.58,12.06L2.27,9.79L3.86,8.73L3.86,7.27L2.27,6.21L3.58,3.94L5.30,4.78Z" />
+            </svg>
+          </button>
+        </div>
       </div>
     </aside>
 
@@ -71,14 +75,11 @@
         <div class="topbar-row">
           <div class="brand-cluster">
             <span class="wordmark mobile-wordmark">
-              <svg class="wordmark-icon" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M6 6L14 6" />
-                <path d="M6 10H18" />
-                <path d="M13 14L18 14" />
-                <path d="M13 18L18 18" />
-                <path d="M2 21.4V2.6C2 2.26863 2.26863 2 2.6 2H18.2515C18.4106 2 18.5632 2.06321 18.6757 2.17574L21.8243 5.32426C21.9368 5.43679 22 5.5894 22 5.74853V21.4C22 21.7314 21.7314 22 21.4 22H2.6C2.26863 22 2 21.7314 2 21.4Z" />
-                <path d="M6 18V14H9V18H6Z" />
-                <path d="M18 2V5.4C18 5.73137 18.2686 6 18.6 6H22" />
+              <svg class="wordmark-icon" viewBox="0 0 18 18" aria-hidden="true">
+                <rect x="2" y="2.5" width="14" height="13" rx="2.5" />
+                <rect x="4.5" y="5" width="9" height="3.5" rx="1" fill="currentColor" stroke="none" />
+                <line x1="4.5" y1="10.8" x2="13.5" y2="10.8" />
+                <line x1="4.5" y1="13" x2="10" y2="13" />
               </svg>
               <span>Лента</span>
             </span>
@@ -92,48 +93,48 @@
 
           <div class="topbar-actions">
             <button type="button" class="icon-btn" id="btn-search-toggle" aria-label="Поиск" title="Поиск">
-              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M17 17L21 21" />
-                <path d="M3 11C3 15.4183 6.58172 19 11 19C13.213 19 15.2161 18.1015 16.6644 16.6493C18.1077 15.2022 19 13.2053 19 11C19 6.58172 15.4183 3 11 3C6.58172 3 3 6.58172 3 11Z" />
+              <svg class="ico" viewBox="0 0 16 16" aria-hidden="true">
+                <circle cx="7" cy="7" r="4.5" />
+                <line x1="10.5" y1="10.5" x2="13.5" y2="13.5" />
               </svg>
             </button>
             <button type="button" class="pill-btn" id="btn-desktop-profile" aria-label="Профиль читателя" title="Профиль читателя">
-              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M5 20V19C5 15.134 8.13401 12 12 12V12C15.866 12 19 15.134 19 19V20" />
-                <path d="M12 12C14.2091 12 16 10.2091 16 8C16 5.79086 14.2091 4 12 4C9.79086 4 8 5.79086 8 8C8 10.2091 9.79086 12 12 12Z" />
+              <svg class="ico" viewBox="0 0 16 16" aria-hidden="true">
+                <circle cx="8" cy="5.2" r="2.6" />
+                <path d="M3 13.5c0-2.3 2.2-3.8 5-3.8s5 1.5 5 3.8" />
               </svg>
               <span>Профиль</span>
             </button>
             <button type="button" class="pill-btn" id="btn-sources" aria-label="Настройки ленты" title="Настройки ленты">
-              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M12 15C13.6569 15 15 13.6569 15 12C15 10.3431 13.6569 9 12 9C10.3431 9 9 10.3431 9 12C9 13.6569 10.3431 15 12 15Z" />
-                <path d="M19.6224 10.3954L18.5247 7.7448L20 6L18 4L16.2647 5.48295L13.5578 4.36974L12.9353 2H10.981L10.3491 4.40113L7.70441 5.51596L6 4L4 6L5.45337 7.78885L4.3725 10.4463L2 11V13L4.40111 13.6555L5.51575 16.2997L4 18L6 20L7.79116 18.5403L10.397 19.6123L11 22H13L13.6045 19.6132L16.2551 18.5155C16.6969 18.8313 18 20 18 20L20 18L18.5159 16.2494L19.6139 13.598L21.9999 12.9772L22 11L19.6224 10.3954Z" />
+              <svg class="ico" viewBox="0 0 16 16" aria-hidden="true">
+                <circle cx="8" cy="8" r="1.9" />
+                <path d="M6.56,4.05L6.69,2.14L9.31,2.14L9.44,4.05L10.70,4.78L12.42,3.94L13.73,6.21L12.14,7.27L12.14,8.73L13.73,9.79L12.42,12.06L10.70,11.22L9.44,11.95L9.31,13.86L6.69,13.86L6.56,11.95L5.30,11.22L3.58,12.06L2.27,9.79L3.86,8.73L3.86,7.27L2.27,6.21L3.58,3.94L5.30,4.78Z" />
               </svg>
               <span>Настройки</span>
             </button>
             <button type="button" class="icon-btn" id="btn-theme" aria-label="Сменить тему" title="Сменить тему">
               <span class="theme-icon-wrap" id="theme-icon-wrap" aria-hidden="true">
-                <svg class="ico icon-sun" viewBox="0 0 24 24">
-                  <path d="M12 18C15.3137 18 18 15.3137 18 12C18 8.68629 15.3137 6 12 6C8.68629 6 6 8.68629 6 12C6 15.3137 8.68629 18 12 18Z" />
-                  <path d="M22 12L23 12M12 2V1M12 23V22M20 20L19 19M20 4L19 5M4 20L5 19M4 4L5 5M1 12L2 12" />
+                <svg class="ico icon-sun" viewBox="0 0 16 16">
+                  <circle cx="8" cy="8" r="2.8" />
+                  <path d="M8 1.8v1.4M8 12.8v1.4M3.6 3.6l1 1M11.4 11.4l1 1M1.8 8h1.4M12.8 8h1.4M3.6 12.4l1-1M11.4 4.6l1-1" />
                 </svg>
-                <svg class="ico icon-moon" viewBox="0 0 24 24">
-                  <path d="M3 11.5066C3 16.7497 7.25034 21 12.4934 21C16.2209 21 19.4466 18.8518 21 15.7259C12.4934 15.7259 8.27411 11.5066 8.27411 3C5.14821 4.55344 3 7.77915 3 11.5066Z" />
+                <svg class="ico icon-moon" viewBox="0 0 16 16">
+                  <path d="M13.2 9.4A5.5 5.5 0 0 1 6.6 2.8a5.5 5.5 0 1 0 6.6 6.6Z" />
                 </svg>
               </span>
             </button>
             <button type="button" class="icon-btn" id="btn-refresh" aria-label="Обновить ленту" title="Обновить ленту">
-              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M21.8883 13.5C21.1645 18.3113 17.013 22 12 22C6.47715 22 2 17.5228 2 12C2 6.47715 6.47715 2 12 2C16.1006 2 19.6248 4.46819 21.1679 8" />
-                <path d="M17 8H21.4C21.7314 8 22 7.73137 22 7.4V3" />
+              <svg class="ico" viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9" />
+                <path d="M13.5 2.5v3h-3" />
               </svg>
             </button>
           </div>
 
           <div class="search-bar" id="search-bar" aria-hidden="true">
-            <svg class="ico search-bar-ico" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M17 17L21 21" />
-              <path d="M3 11C3 15.4183 6.58172 19 11 19C13.213 19 15.2161 18.1015 16.6644 16.6493C18.1077 15.2022 19 13.2053 19 11C19 6.58172 15.4183 3 11 3C6.58172 3 3 6.58172 3 11Z" />
+            <svg class="ico search-bar-ico" viewBox="0 0 16 16" aria-hidden="true">
+              <circle cx="7" cy="7" r="4.5" />
+              <line x1="10.5" y1="10.5" x2="13.5" y2="13.5" />
             </svg>
             <input
               type="search"
@@ -145,8 +146,9 @@
               tabindex="-1"
             />
             <button type="button" class="icon-btn search-close-btn" id="btn-search-clear" aria-label="Закрыть поиск" title="Закрыть поиск" tabindex="-1">
-              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M6.75827 17.2426L12.0009 12M17.2435 6.75736L12.0009 12M12.0009 12L6.75827 6.75736M12.0009 12L17.2435 17.2426" />
+              <svg class="ico" viewBox="0 0 16 16" aria-hidden="true">
+                <line x1="4" y1="4" x2="12" y2="12" />
+                <line x1="12" y1="4" x2="4" y2="12" />
               </svg>
             </button>
           </div>
@@ -178,8 +180,8 @@
                   <div class="profile-name-row" id="profile-name-row">
                     <h2 class="profile-name" id="profile-name">Читатель</h2>
                     <button type="button" class="icon-btn profile-edit-btn" id="btn-profile-edit-name" aria-label="Изменить имя" title="Изменить имя">
-                      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
-                        <path d="M14.3632 5.65156L15.8431 4.17157C16.6242 3.39052 17.8905 3.39052 18.6716 4.17157L20.0858 5.58579C20.8668 6.36683 20.8668 7.63316 20.0858 8.41421L18.6058 9.8942M14.3632 5.65156L4.74749 15.2672C4.41542 15.5993 4.21079 16.0376 4.16947 16.5054L3.92738 19.2459C3.87261 19.8659 4.39148 20.3848 5.0115 20.33L7.75191 20.0879C8.21972 20.0466 8.65806 19.8419 8.99013 19.5099L18.6058 9.8942M14.3632 5.65156L18.6058 9.8942" />
+                      <svg class="ico" viewBox="0 0 16 16" aria-hidden="true">
+                        <path d="M11.5 2.5 13.5 4.5 5.5 12.5 2.5 13.5 3.5 10.5Z" />
                       </svg>
                     </button>
                   </div>
@@ -294,34 +296,35 @@
   <section class="sheet" id="reader-sheet" hidden aria-modal="true" role="dialog" aria-labelledby="reader-title">
     <header class="sheet-header">
       <button type="button" class="sheet-back-btn" id="btn-reader-close">
-        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M15 6L9 12L15 18" />
+        <svg class="ico" viewBox="0 0 16 16" aria-hidden="true">
+          <path d="m10 3.5-4.5 4.5 4.5 4.5" />
         </svg>
         <span>Лента</span>
       </button>
       <div class="sheet-actions">
         <button type="button" class="icon-btn reader-nav-btn" id="btn-reader-prev" aria-label="Предыдущая статья" title="Предыдущая статья (←)" hidden>
-          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M15 6L9 12L15 18" />
+          <svg class="ico" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="m10 3.5-4.5 4.5 4.5 4.5" />
           </svg>
         </button>
         <button type="button" class="icon-btn reader-nav-btn" id="btn-reader-next" aria-label="Следующая статья" title="Следующая статья (→)" hidden>
-          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M9 6L15 12L9 18" />
+          <svg class="ico" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="m6 3.5 4.5 4.5L6 12.5" />
           </svg>
         </button>
         <button type="button" class="pill-btn" id="btn-font-dec" aria-label="Уменьшить шрифт">А-</button>
         <button type="button" class="pill-btn" id="btn-font-inc" aria-label="Увеличить шрифт">А+</button>
         <button type="button" class="icon-btn" id="btn-reader-bookmark" aria-label="В закладки" title="В закладки">
-          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
-            <path class="bm-fill" d="M5 21V5C5 3.89543 5.89543 3 7 3H17C18.1046 3 19 3.89543 19 5V21L13.0815 17.1953C12.4227 16.7717 11.5773 16.7717 10.9185 17.1953L5 21Z" />
-            <path class="bm-stroke" d="M5 21V5C5 3.89543 5.89543 3 7 3H17C18.1046 3 19 3.89543 19 5V21L13.0815 17.1953C12.4227 16.7717 11.5773 16.7717 10.9185 17.1953L5 21Z" />
+          <svg class="ico" viewBox="0 0 16 16" aria-hidden="true">
+            <path class="bm-fill" d="M4 2.5h8a.5.5 0 0 1 .5.5v10.5L8 10.8l-4.5 2.7V3a.5.5 0 0 1 .5-.5Z" />
+            <path class="bm-stroke" d="M4 2.5h8a.5.5 0 0 1 .5.5v10.5L8 10.8l-4.5 2.7V3a.5.5 0 0 1 .5-.5Z" />
           </svg>
         </button>
         <a class="icon-btn" id="btn-reader-external" href="#" target="_blank" rel="noopener noreferrer" aria-label="Открыть оригинал" title="Открыть оригинал">
-          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M21 3L15 3M21 3L12 12M21 3V9" />
-            <path d="M21 13V19C21 20.1046 20.1046 21 19 21H5C3.89543 21 3 20.1046 3 19V5C3 3.89543 3.89543 3 5 3H11" />
+          <svg class="ico" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M9.5 2.5h4v4" />
+            <path d="M7 9l6.5-6.5" />
+            <path d="M13.5 9.5v3.2a.8.8 0 0 1-.8.8H3.3a.8.8 0 0 1-.8-.8V3.3a.8.8 0 0 1 .8-.8h3.2" />
           </svg>
         </a>
       </div>
@@ -342,8 +345,8 @@
   <section class="sheet" id="sources-sheet" hidden aria-modal="true" role="dialog" aria-labelledby="sources-title">
     <header class="sheet-header">
       <button type="button" class="sheet-back-btn" id="btn-sources-close">
-        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M15 6L9 12L15 18" />
+        <svg class="ico" viewBox="0 0 16 16" aria-hidden="true">
+          <path d="m10 3.5-4.5 4.5 4.5 4.5" />
         </svg>
         <span id="btn-sources-back-label">Лента</span>
       </button>
@@ -358,50 +361,51 @@
           <div class="settings-menu-list">
             <button type="button" class="settings-menu-row" data-settings-open="topics">
               <span class="settings-menu-left">
-                <svg class="ico settings-menu-ico" viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M3 6H21" />
-                  <path d="M7 12L17 12" />
-                  <path d="M11 18L13 18" />
+                <svg class="ico settings-menu-ico" viewBox="0 0 16 16" aria-hidden="true">
+                  <line x1="2.5" y1="4.5" x2="13.5" y2="4.5" />
+                  <line x1="2.5" y1="8" x2="10.5" y2="8" />
+                  <line x1="2.5" y1="11.5" x2="7.5" y2="11.5" />
+                  <circle cx="12" cy="11.5" r="1.5" />
                 </svg>
                 <span class="settings-menu-title">Темы и приоритет</span>
               </span>
               <span class="settings-menu-right">
                 <span class="settings-menu-val" id="menu-val-topics"></span>
-                <svg class="ico settings-menu-chevron" viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M9 6L15 12L9 18" />
+                <svg class="ico settings-menu-chevron" viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="m6 3.5 4.5 4.5L6 12.5" />
                 </svg>
               </span>
             </button>
 
             <button type="button" class="settings-menu-row" data-settings-open="sources">
               <span class="settings-menu-left">
-                <svg class="ico settings-menu-ico" viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M12 19C12 14.8 9.2 12 5 12" />
-                  <path d="M19 19C19 10.6 13.4 5 5 5" />
-                  <path d="M5 19.01L5.01 18.9989" />
+                <svg class="ico settings-menu-ico" viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="M3 13a1 1 0 1 0 0 .01" />
+                  <path d="M3 8.5A4.5 4.5 0 0 1 7.5 13" />
+                  <path d="M3 4A9 9 0 0 1 12 13" />
                 </svg>
                 <span class="settings-menu-title">Источники и каналы</span>
               </span>
               <span class="settings-menu-right">
                 <span class="settings-menu-val" id="menu-val-sources"></span>
-                <svg class="ico settings-menu-chevron" viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M9 6L15 12L9 18" />
+                <svg class="ico settings-menu-chevron" viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="m6 3.5 4.5 4.5L6 12.5" />
                 </svg>
               </span>
             </button>
 
             <button type="button" class="settings-menu-row" data-settings-open="history">
               <span class="settings-menu-left">
-                <svg class="ico settings-menu-ico" viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M12 6L12 12L18 12" />
-                  <path d="M12 22C17.5228 22 22 17.5228 22 12C22 6.47715 17.5228 2 12 2C6.47715 2 2 6.47715 2 12C2 17.5228 6.47715 22 12 22Z" />
+                <svg class="ico settings-menu-ico" viewBox="0 0 16 16" aria-hidden="true">
+                  <circle cx="8" cy="8" r="5.5" />
+                  <path d="M8 5v3.2l2.2 1.3" />
                 </svg>
                 <span class="settings-menu-title">История просмотра</span>
               </span>
               <span class="settings-menu-right">
                 <span class="settings-menu-val" id="menu-val-history"></span>
-                <svg class="ico settings-menu-chevron" viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M9 6L15 12L9 18" />
+                <svg class="ico settings-menu-chevron" viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="m6 3.5 4.5 4.5L6 12.5" />
                 </svg>
               </span>
             </button>
@@ -412,16 +416,16 @@
             <div class="settings-menu-list">
               <button type="button" class="settings-menu-row" data-settings-open="updates">
                 <span class="settings-menu-left">
-                  <svg class="ico settings-menu-ico" viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="M21.8883 13.5C21.1645 18.3113 17.013 22 12 22C6.47715 22 2 17.5228 2 12C2 6.47715 6.47715 2 12 2C16.1006 2 19.6248 4.46819 21.1679 8" />
-                    <path d="M17 8H21.4C21.7314 8 22 7.73137 22 7.4V3" />
+                  <svg class="ico settings-menu-ico" viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9" />
+                    <path d="M13.5 2.5v3h-3" />
                   </svg>
                   <span class="settings-menu-title">Обновления приложения</span>
                 </span>
                 <span class="settings-menu-right">
                   <span class="settings-menu-val" id="menu-val-updates"></span>
-                  <svg class="ico settings-menu-chevron" viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="M9 6L15 12L9 18" />
+                  <svg class="ico settings-menu-chevron" viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="m6 3.5 4.5 4.5L6 12.5" />
                   </svg>
                 </span>
               </button>
