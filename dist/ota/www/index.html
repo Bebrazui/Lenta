@@ -24,21 +24,34 @@
           <span>Лента</span>
         </span>
       </div>
-      <div class="sidebar-section">
-        <div class="section-label">Темы и приоритет</div>
-        <div class="sidebar-topics" id="sidebar-topics"></div>
-      </div>
-      <div class="sidebar-section">
-        <div class="section-label">Подключённые источники</div>
-        <div class="sidebar-sources" id="sidebar-sources"></div>
+      <div class="sidebar-scroll">
+        <nav class="sidebar-primary" id="sidebar-primary" aria-label="Основные разделы"></nav>
+        <div class="sidebar-section">
+          <div class="sidebar-section-head">
+            <span class="sidebar-heading">Темы</span>
+            <span class="sidebar-heading-meta" id="sidebar-topics-meta"></span>
+          </div>
+          <div class="sidebar-topics" id="sidebar-topics"></div>
+        </div>
+        <div class="sidebar-section">
+          <div class="sidebar-section-head">
+            <span class="sidebar-heading">Источники</span>
+            <button type="button" class="icon-btn sidebar-add-btn" id="btn-sidebar-add" aria-label="Добавить источник" title="Добавить источник">
+              <svg class="ico" viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M8 3.2v9.6M3.2 8h9.6" />
+              </svg>
+            </button>
+          </div>
+          <div class="sidebar-sources" id="sidebar-sources"></div>
+        </div>
       </div>
       <div class="sidebar-footer">
-        <button type="button" class="sidebar-action-btn" id="btn-sidebar-manage">
+        <span class="sidebar-status" id="sidebar-status"></span>
+        <button type="button" class="icon-btn sidebar-manage-btn" id="btn-sidebar-manage" aria-label="Настройки ленты" title="Настройки ленты">
           <svg class="ico" viewBox="0 0 16 16" aria-hidden="true">
             <circle cx="8" cy="8" r="1.9" />
             <path d="M6.56,4.05L6.69,2.14L9.31,2.14L9.44,4.05L10.70,4.78L12.42,3.94L13.73,6.21L12.14,7.27L12.14,8.73L13.73,9.79L12.42,12.06L10.70,11.22L9.44,11.95L9.31,13.86L6.69,13.86L6.56,11.95L5.30,11.22L3.58,12.06L2.27,9.79L3.86,8.73L3.86,7.27L2.27,6.21L3.58,3.94L5.30,4.78Z" />
           </svg>
-          <span>Настройки ленты</span>
         </button>
       </div>
     </aside>

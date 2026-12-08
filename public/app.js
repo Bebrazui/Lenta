@@ -417,6 +417,12 @@ function createSvgIcon(name) {
     const e2 = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
     e2.setAttribute('cx', '9.8'); e2.setAttribute('cy', '8.7'); e2.setAttribute('r', '0.7'); e2.setAttribute('fill', 'currentColor'); e2.setAttribute('stroke', 'none');
     svg.append(body, e1, e2);
+  } else if (name === 'feed') {
+    const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+    rect.setAttribute('x', '2.5'); rect.setAttribute('y', '2.8'); rect.setAttribute('width', '11'); rect.setAttribute('height', '10.4'); rect.setAttribute('rx', '1.8');
+    const lines = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    lines.setAttribute('d', 'M5 6.4h6M5 9.4h4');
+    svg.append(rect, lines);
   } else if (name === 'edit') {
     const p1 = document.createElementNS('http://www.w3.org/2000/svg', 'path');
     p1.setAttribute('d', 'M11.5 2.5 13.5 4.5 5.5 12.5H3.5v-2l8-8Z');
@@ -528,6 +534,7 @@ function markAsRead(item) {
   const arr = Array.from(state.readIds).slice(-1200);
   state.readIds = new Set(arr);
   saveJsonStorage(STORAGE_READ, arr);
+  if (els.sidebarPrimary) renderSidebar();
 }
 
 function unmarkAsRead(item) {
@@ -539,6 +546,7 @@ function unmarkAsRead(item) {
   if (linkKey && state.readIds.delete(linkKey)) changed = true;
   if (!changed) return;
   saveJsonStorage(STORAGE_READ, Array.from(state.readIds));
+  if (els.sidebarPrimary) renderSidebar();
 }
 
 function recordHistory(item, extraArticle = null) {
@@ -3054,8 +3062,12 @@ Object.assign(els, {
   setupTopicsGrid: document.getElementById('setup-topics-grid'),
   btnSetupApply: document.getElementById('btn-setup-apply'),
   btnSetupAll: document.getElementById('btn-setup-all'),
+  sidebarPrimary: document.getElementById('sidebar-primary'),
+  sidebarTopicsMeta: document.getElementById('sidebar-topics-meta'),
   sidebarTopics: document.getElementById('sidebar-topics'),
   sidebarSources: document.getElementById('sidebar-sources'),
+  sidebarStatus: document.getElementById('sidebar-status'),
+  btnSidebarAdd: document.getElementById('btn-sidebar-add'),
   btnSidebarManage: document.getElementById('btn-sidebar-manage'),
   sheetTopicsList: document.getElementById('sheet-topics-list'),
   sourceTopicSelect: document.getElementById('source-topic-select'),
@@ -3179,68 +3191,137 @@ function renderPriorityList() {
     els.sheetTopicsList.appendChild(row);
   });
 }
+function computeSidebarCounts() {
+  const disabledIds = new Set(state.sources.filter((s) => s.enabled === false).map((s) => s.id));
+  const selectedTopics = new Set(state.preferences.selectedTopics);
+  const hideRead = state.preferences.hideRead !== false;
+  const stops = state.preferences.stopWords;
+  const hasStops = Array.isArray(stops) && stops.length > 0;
+  let baseItems;
+  if (state.sortMode === 'time') {
+    const seenKeys = new Set();
+    const hasLive = state.liveItemIds.size > 0;
+    baseItems = [];
+    for (const item of [...state.items, ...state.sessionReservedItems]) {
+      if (!item || !item.id) continue;
+      if (hasLive && !state.liveItemIds.has(item.id)) continue;
+      const key = canonicalArticleKey(item) || item.id;
+      if (seenKeys.has(key) || seenKeys.has(item.id)) continue;
+      seenKeys.add(key);
+      seenKeys.add(item.id);
+      baseItems.push(item);
+    }
+  } else {
+    baseItems = state.items || [];
+  }
+
+  let total = 0;
+  const topicCounts = new Map();
+  const sourceCounts = new Map();
+  for (const item of baseItems) {
+    if (!item) continue;
+    if (hideRead && isItemRead(item)) continue;
+    if (item.sourceId && disabledIds.has(item.sourceId)) continue;
+    if (item.topic && item.topic !== 'custom' && !selectedTopics.has(item.topic)) continue;
+    if (hasStops) {
+      const hay = `${item.title || ''} ${item.summary || ''}`.toLowerCase();
+      if (stops.some((w) => hay.includes(w))) continue;
+    }
+    total += 1;
+    if (item.topic) topicCounts.set(item.topic, (topicCounts.get(item.topic) || 0) + 1);
+    if (item.sourceId) sourceCounts.set(item.sourceId, (sourceCounts.get(item.sourceId) || 0) + 1);
+  }
+  return { total, topicCounts, sourceCounts };
+}
+
+function selectSidebarFilter(nextFilter) {
+  state.activeFilter = nextFilter;
+  if (state.activeTab === 'profile' && typeof state.setMainTab === 'function') {
+    state.setMainTab(state.lastFeedTab || 'priority');
+  }
+  renderSidebar();
+  renderFeed();
+}
+
 function renderSidebar() {
   if (!els.sidebarTopics || !els.sidebarSources) return;
-  els.sidebarTopics.replaceChildren();
-  const savedBtn = document.createElement('button');
-  savedBtn.type = 'button';
-  savedBtn.className = 'sidebar-row' + (state.activeFilter === 'saved' ? ' is-active' : '');
-  savedBtn.title = 'Сохранённые в избранное статьи';
-  savedBtn.append(
-    createSvgIcon(state.activeFilter === 'saved' ? 'bookmark-filled' : 'bookmark'),
-    document.createTextNode(state.bookmarks.length > 0 ? `Избранное (${state.bookmarks.length})` : 'Избранное')
-  );
-  savedBtn.addEventListener('click', () => {
-    state.activeFilter = state.activeFilter === 'saved' ? 'all' : 'saved';
-    if (state.activeTab === 'profile' && typeof state.setMainTab === 'function') {
-      state.setMainTab(state.lastFeedTab || 'priority');
-    }
-    renderSidebar(); renderFeed();
-  });
-  els.sidebarTopics.appendChild(savedBtn);
+  const counts = computeSidebarCounts();
 
+  if (els.sidebarPrimary) {
+    els.sidebarPrimary.replaceChildren();
+    const primaryDefs = [
+      { filter: 'all', icon: 'feed', label: 'Вся лента', count: counts.total, title: 'Показать все материалы' },
+      { filter: 'saved', icon: state.activeFilter === 'saved' ? 'bookmark-filled' : 'bookmark', label: 'Избранное', count: state.bookmarks.length, title: 'Сохранённые статьи' },
+    ];
+    for (const def of primaryDefs) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      const active = state.activeFilter === def.filter;
+      btn.className = 'sidebar-primary-btn' + (active ? ' is-active' : '');
+      btn.title = def.title;
+      const text = document.createElement('span');
+      text.textContent = def.label;
+      const countEl = document.createElement('span');
+      countEl.className = 'sidebar-count';
+      countEl.textContent = String(def.count);
+      btn.append(createSvgIcon(def.icon), text, countEl);
+      btn.addEventListener('click', () => {
+        selectSidebarFilter(def.filter === 'saved' && active ? 'all' : def.filter);
+      });
+      els.sidebarPrimary.appendChild(btn);
+    }
+  }
+
+  if (els.sidebarTopicsMeta) {
+    els.sidebarTopicsMeta.textContent = `${state.preferences.selectedTopics.length} из ${state.topics.length}`;
+  }
+
+  els.sidebarTopics.replaceChildren();
   for (const id of state.preferences.topicOrder) {
     const topic = state.topics.find((entry) => entry.id === id);
     if (!topic || !state.preferences.selectedTopics.includes(id)) continue;
+    const filterKey = 'topic:' + id;
+    const count = counts.topicCounts.get(id) || 0;
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = 'sidebar-row' + (state.activeFilter === 'topic:' + id ? ' is-active' : '');
+    button.className = 'sidebar-topic-chip'
+      + (state.activeFilter === filterKey ? ' is-active' : '')
+      + (count === 0 ? ' is-empty' : '');
     button.title = 'Фильтровать по теме';
-    button.textContent = topic.label;
+    const labelEl = document.createElement('span');
+    labelEl.textContent = topic.label;
+    const countEl = document.createElement('span');
+    countEl.className = 'sidebar-chip-count';
+    countEl.textContent = String(count);
+    button.append(labelEl, countEl);
     button.addEventListener('click', () => {
-      const nextFilter = 'topic:' + id;
-      state.activeFilter = state.activeFilter === nextFilter ? 'all' : nextFilter;
-      renderSidebar(); renderFeed();
+      selectSidebarFilter(state.activeFilter === filterKey ? 'all' : filterKey);
     });
     els.sidebarTopics.appendChild(button);
   }
+
   els.sidebarSources.replaceChildren();
-  if (state.activeFilter !== 'all') {
-    const resetBtn = document.createElement('button');
-    resetBtn.type = 'button';
-    resetBtn.className = 'sidebar-row sidebar-reset-row';
-    resetBtn.textContent = 'Все источники';
-    resetBtn.addEventListener('click', () => {
-      state.activeFilter = 'all';
-      renderSidebar(); renderFeed();
-    });
-    els.sidebarSources.appendChild(resetBtn);
-  }
-  for (const source of state.sources.filter((entry) => entry.enabled !== false)) {
+  const enabledSources = state.sources.filter((entry) => entry.enabled !== false);
+  for (const source of enabledSources) {
     const wrap = document.createElement('div');
     wrap.className = 'sidebar-source-wrap';
+    const count = counts.sourceCounts.get(source.id) || 0;
 
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = 'sidebar-row' + (state.activeFilter === source.id ? ' is-active' : '');
+    button.className = 'sidebar-row'
+      + (state.activeFilter === source.id ? ' is-active' : '')
+      + (count === 0 ? ' is-empty' : '');
     button.title = 'Клик — фильтр по источнику';
     appendSourceIcon(button, source);
     const label = document.createElement('span');
     label.textContent = source.name || source.handle || source.url;
-    button.appendChild(label);
+    const countEl = document.createElement('span');
+    countEl.className = 'sidebar-row-count';
+    countEl.textContent = String(count);
+    button.append(label, countEl);
     button.addEventListener('click', () => {
-      state.activeFilter = state.activeFilter === source.id ? 'all' : source.id;
-      renderSidebar(); renderFeed();
+      selectSidebarFilter(state.activeFilter === source.id ? 'all' : source.id);
     });
 
     const muteBtn = document.createElement('button');
@@ -3257,6 +3338,10 @@ function renderSidebar() {
 
     wrap.append(button, muteBtn);
     els.sidebarSources.appendChild(wrap);
+  }
+
+  if (els.sidebarStatus) {
+    els.sidebarStatus.textContent = `${enabledSources.length} ист. · ${counts.total} статей`;
   }
 }
 function closeAllTopicPickers(exceptEl = null) {
@@ -4837,6 +4922,7 @@ function startApp() {
     }
   });
   els.sourcesScroll?.addEventListener('scroll', () => closeAllTopicPickers(), { passive: true });
+  els.btnSidebarAdd?.addEventListener('click', () => openSourcesSheet('sources'));
   els.btnSidebarManage?.addEventListener('click', openSourcesSheet);
   els.historySearchInput?.addEventListener('input', () => {
     state.historyQuery = els.historySearchInput.value;
@@ -4916,7 +5002,10 @@ function startApp() {
         }
         tabRenderRaf = requestAnimationFrame(() => {
           tabRenderRaf = 0;
-          if (state.activeTab !== 'profile') renderFeed({ animate: true });
+          if (state.activeTab !== 'profile') {
+            renderSidebar();
+            renderFeed({ animate: true });
+          }
         });
       }
     };
