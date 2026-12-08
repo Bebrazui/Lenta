@@ -437,6 +437,16 @@ function createSvgIcon(name) {
   return svg;
 }
 
+function pluralRu(n, one, few, many) {
+  const abs = Math.abs(Math.trunc(Number(n) || 0));
+  const mod100 = abs % 100;
+  const mod10 = abs % 10;
+  if (mod100 >= 11 && mod100 <= 14) return `${abs} ${many}`;
+  if (mod10 === 1) return `${abs} ${one}`;
+  if (mod10 >= 2 && mod10 <= 4) return `${abs} ${few}`;
+  return `${abs} ${many}`;
+}
+
 function formatRelativeTime(timestamp) {
   if (!timestamp) return '';
   const diffSec = Math.floor((Date.now() - timestamp) / 1000);
@@ -788,7 +798,7 @@ function renderErrors() {
     ? `Не удалось обновить ${names[0]}`
     : n <= 3
       ? `Не обновились: ${names.join(', ')}`
-      : `Не обновились ${n} источников (${names.slice(0, 2).join(', ')} и ещё ${n - 2})`;
+      : `${pluralRu(n, 'источник не обновился', 'источника не обновились', 'источников не обновились')} (${names.slice(0, 2).join(', ')} и ещё ${n - 2})`;
   showFeedNotice(msg);
 }
 
@@ -3343,7 +3353,7 @@ function renderSidebar() {
   }
 
   if (els.sidebarStatus) {
-    els.sidebarStatus.textContent = `${enabledSources.length} ист. · ${counts.total} статей`;
+    els.sidebarStatus.textContent = `${pluralRu(enabledSources.length, 'источник', 'источника', 'источников')}, ${pluralRu(counts.total, 'статья', 'статьи', 'статей')}`;
   }
 }
 function closeAllTopicPickers(exceptEl = null) {
@@ -4378,19 +4388,14 @@ function renderProfileHero(stats) {
           ? 'Начинающий читатель'
           : 'Персональный профиль';
     const enabledSources = state.sources.filter((s) => s.enabled !== false).length;
-    els.profileSubtitle.textContent = `${rank} · ${state.preferences.selectedTopics.length} тем · ${enabledSources} источников`;
+    els.profileSubtitle.textContent = `${rank}: ${pluralRu(state.preferences.selectedTopics.length, 'тема', 'темы', 'тем')}, ${pluralRu(enabledSources, 'источник', 'источника', 'источников')}`;
   }
 }
 
 let profileChartTooltipEl = null;
 
 function pluralizeArticles(n) {
-  const mod100 = n % 100;
-  const mod10 = n % 10;
-  if (mod100 >= 11 && mod100 <= 14) return `${n} статей`;
-  if (mod10 === 1) return `${n} статья`;
-  if (mod10 >= 2 && mod10 <= 4) return `${n} статьи`;
-  return `${n} статей`;
+  return pluralRu(n, 'статья', 'статьи', 'статей');
 }
 
 function getProfileChartTooltip() {
@@ -4496,7 +4501,7 @@ function renderProfileStats(stats, { animateBars = false } = {}) {
         const tip = getProfileChartTooltip();
         const dateEl = tip.querySelector('.profile-chart-tooltip-date');
         const valEl = tip.querySelector('.profile-chart-tooltip-val');
-        if (dateEl) dateEl.textContent = day.isToday ? `Сегодня · ${day.label}, ${day.dateShort}` : `${day.label}, ${day.dateShort}`;
+        if (dateEl) dateEl.textContent = day.isToday ? `Сегодня, ${day.label} (${day.dateShort})` : `${day.label}, ${day.dateShort}`;
         if (valEl) valEl.textContent = pluralizeArticles(day.count);
         tip.classList.add('is-visible');
         positionProfileChartTooltip(tip, e.clientX, e.clientY);
