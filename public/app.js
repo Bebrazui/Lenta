@@ -329,10 +329,15 @@ function createSvgIcon(name) {
   svg.setAttribute('aria-hidden', 'true');
 
   if (name === 'bookmark' || name === 'bookmark-filled') {
-    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    path.setAttribute('d', 'M4 2.5h8a.5.5 0 0 1 .5.5v10.5L8 10.8l-4.5 2.7V3a.5.5 0 0 1 .5-.5Z');
-    if (name === 'bookmark-filled') path.setAttribute('fill', 'currentColor');
-    svg.appendChild(path);
+    const d = 'M4 2.5h8a.5.5 0 0 1 .5.5v10.5L8 10.8l-4.5 2.7V3a.5.5 0 0 1 .5-.5Z';
+    const fillPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    fillPath.setAttribute('class', 'bm-fill');
+    fillPath.setAttribute('d', d);
+    const strokePath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    strokePath.setAttribute('class', 'bm-stroke');
+    strokePath.setAttribute('d', d);
+    if (name === 'bookmark-filled') svg.classList.add('is-filled');
+    svg.append(fillPath, strokePath);
   } else if (name === 'telegram') {
     const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
     path.setAttribute('d', 'M14 3.2 2 8l4.2 1.4L12 5.2 7.6 10v3.2l2.1-2.1 2.5 1.4L14 3.2Z');
@@ -1074,7 +1079,6 @@ async function downloadArticleOffline(item, cardEl) {
     if (bmBtn) {
       bmBtn.classList.add('is-saved');
       bmBtn.setAttribute('aria-label', 'Убрать из закладок');
-      bmBtn.replaceChildren(createSvgIcon('bookmark-filled'));
     }
   }
   syncFullArticleToBookmark(item);
@@ -1177,13 +1181,13 @@ function createNewsCard(item, isLead) {
   bmBtn.type = 'button';
   bmBtn.className = `bookmark-btn${saved ? ' is-saved' : ''}`;
   bmBtn.setAttribute('aria-label', saved ? 'Убрать из закладок' : 'Сохранить в закладки');
-  bmBtn.appendChild(createSvgIcon(saved ? 'bookmark-filled' : 'bookmark'));
+  bmBtn.appendChild(createSvgIcon('bookmark'));
   bmBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     toggleBookmark(item);
     const nowSaved = isBookmarked(item.id);
     bmBtn.classList.toggle('is-saved', nowSaved);
-    bmBtn.replaceChildren(createSvgIcon(nowSaved ? 'bookmark-filled' : 'bookmark'));
+    bmBtn.setAttribute('aria-label', nowSaved ? 'Убрать из закладок' : 'Сохранить в закладки');
   });
 
   const moreWrap = document.createElement('div');
@@ -1302,7 +1306,7 @@ function getOrCreateNewsCard(item, isLead) {
     if (bmBtn) {
       const saved = isBookmarked(item.id);
       bmBtn.classList.toggle('is-saved', saved);
-      bmBtn.replaceChildren(createSvgIcon(saved ? 'bookmark-filled' : 'bookmark'));
+      bmBtn.setAttribute('aria-label', saved ? 'Убрать из закладок' : 'Сохранить в закладки');
     }
   }
   return card;
@@ -1418,9 +1422,7 @@ function renderFeed({ animate = false } = {}) {
 function updateReaderBookmarkButton(item) {
   const saved = isBookmarked(item.id);
   els.btnReaderBookmark.setAttribute('aria-pressed', saved ? 'true' : 'false');
-  els.btnReaderBookmark.replaceChildren(
-    createSvgIcon(saved ? 'bookmark-filled' : 'bookmark')
-  );
+  els.btnReaderBookmark.setAttribute('aria-label', saved ? 'Убрать из закладок' : 'В закладки');
 }
 
 function appendInlineMarkdown(parent, text) {

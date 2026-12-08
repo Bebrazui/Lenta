@@ -1240,19 +1240,16 @@ img {
 
 .bookmark-btn .ico,
 #btn-reader-bookmark .ico {
-  transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+  transform-origin: 50% 2px;
+  transition: transform 320ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.bookmark-btn .ico path,
-#btn-reader-bookmark .ico path {
-  fill: transparent;
-  transition: fill 200ms ease;
-}
-
-@keyframes bookmark-tuck {
-  0% { transform: translateY(0); }
-  45% { transform: translateY(2.5px); }
-  100% { transform: translateY(0); }
+.ico .bm-fill {
+  fill: currentColor;
+  stroke: none;
+  clip-path: inset(0 0 100% 0);
+  opacity: 0.35;
+  transition: clip-path 300ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease;
 }
 
 @media (hover: hover) {
@@ -1263,8 +1260,24 @@ img {
 
   .bookmark-btn:not(.is-saved):hover .ico,
   #btn-reader-bookmark:not([aria-pressed="true"]):hover .ico {
-    transform: translateY(-1.5px);
+    transform: rotate(-7deg);
   }
+
+  .bookmark-btn:not(.is-saved):hover .ico .bm-fill,
+  #btn-reader-bookmark:not([aria-pressed="true"]):hover .ico .bm-fill {
+    clip-path: inset(0 0 64% 0);
+    opacity: 0.5;
+  }
+
+  .bookmark-btn.is-saved:hover .ico,
+  #btn-reader-bookmark[aria-pressed="true"]:hover .ico {
+    transform: rotate(-4deg);
+  }
+}
+
+.bookmark-btn:active .ico,
+#btn-reader-bookmark:active .ico {
+  transform: translateY(2px) rotate(0deg);
 }
 
 .bookmark-btn.is-saved,
@@ -1272,14 +1285,11 @@ img {
   color: var(--text-primary);
 }
 
-.bookmark-btn.is-saved .ico,
-#btn-reader-bookmark[aria-pressed="true"] .ico {
-  animation: bookmark-tuck 280ms cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.bookmark-btn.is-saved .ico path,
-#btn-reader-bookmark[aria-pressed="true"] .ico path {
-  fill: currentColor;
+.bookmark-btn.is-saved .ico .bm-fill,
+#btn-reader-bookmark[aria-pressed="true"] .ico .bm-fill,
+.ico.is-filled .bm-fill {
+  clip-path: inset(0 0 0% 0);
+  opacity: 1;
 }
 
 .news-card {
@@ -3061,8 +3071,8 @@ html, body { width: 100%; max-width: 100%; overflow-x: clip; }
 .skeleton-line:nth-child(2) { animation-delay: 120ms; } .skeleton-line:nth-child(3) { animation-delay: 240ms; }
 @keyframes skeleton-shimmer { 0% { background-position: 100% 0; } 100% { background-position: -120% 0; } }
 @media (prefers-reduced-motion: reduce) {
-  .skeleton-media, .skeleton-line, .bookmark-btn.is-saved .ico, #btn-reader-bookmark[aria-pressed="true"] .ico { animation: none; }
-  .search-bar, .brand-cluster, .topbar-actions, .theme-icon-wrap, .theme-icon-wrap svg, #btn-search-toggle .ico, #btn-refresh .ico, #btn-search-clear .ico, .search-bar-ico, #btn-sources .ico, #btn-sidebar-manage .ico, .bookmark-btn .ico, .bookmark-btn .ico path, #btn-reader-bookmark .ico, #btn-reader-bookmark .ico path, .card-more-btn .ico, .sheet-back-btn .ico, #btn-reader-prev .ico, #btn-reader-next .ico, #btn-reader-external .ico path, .profile-chart-tooltip, .card-context-backdrop, .card-context-clone, .card-context-menu, .seg-thumb, .seg-thumb-fill, .seg-btn { transition: none; }
+  .skeleton-media, .skeleton-line { animation: none; }
+  .search-bar, .brand-cluster, .topbar-actions, .theme-icon-wrap, .theme-icon-wrap svg, #btn-search-toggle .ico, #btn-refresh .ico, #btn-search-clear .ico, .search-bar-ico, #btn-sources .ico, #btn-sidebar-manage .ico, .bookmark-btn .ico, .ico .bm-fill, #btn-reader-bookmark .ico, .card-more-btn .ico, .sheet-back-btn .ico, #btn-reader-prev .ico, #btn-reader-next .ico, #btn-reader-external .ico path, .profile-chart-tooltip, .card-context-backdrop, .card-context-clone, .card-context-menu, .seg-thumb, .seg-thumb-fill, .seg-btn { transition: none; }
   .ptr-indicator.is-loading .ptr-line-1, .ptr-indicator.is-loading .ptr-line-2 { animation: none; }
 }
 
