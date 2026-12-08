@@ -322,14 +322,51 @@ function appendSourceIcon(container, source, preferredAvatarUrl = '') {
   tryFavicon();
 }
 
+const ICONOIR_PATHS = {
+  telegram: ['M21 5L2 12.5L9 13.5M21 5L18.5 20L9 13.5M21 5L9 13.5M9 13.5V19L12.2488 15.7229'],
+  rss: ['M12 19C12 14.8 9.2 12 5 12', 'M19 19C19 10.6 13.4 5 5 5', 'M5 19.01L5.01 18.9989'],
+  trash: ['M20 9L18.005 20.3463C17.8369 21.3026 17.0062 22 16.0353 22H7.96474C6.99379 22 6.1631 21.3026 5.99496 20.3463L4 9', 'M21 6L15.375 6M3 6L8.625 6M8.625 6V4C8.625 2.89543 9.52043 2 10.625 2H13.375C14.4796 2 15.375 2.89543 15.375 4V6M8.625 6L15.375 6'],
+  alert: ['M12 7L12 13', 'M12 17.01L12.01 16.9989', 'M12 22C17.5228 22 22 17.5228 22 12C22 6.47715 17.5228 2 12 2C6.47715 2 2 6.47715 2 12C2 17.5228 6.47715 22 12 22Z'],
+  close: ['M6.75827 17.2426L12.0009 12M17.2435 6.75736L12.0009 12M12.0009 12L6.75827 6.75736M12.0009 12L17.2435 17.2426'],
+  'eye-off': ['M19.5 16L17.0248 12.6038', 'M12 17.5V14', 'M4.5 16L6.96895 12.6124', 'M3 8C6.6 16 17.4 16 21 8'],
+  more: [
+    { d: 'M12 12.5C12.2761 12.5 12.5 12.2761 12.5 12C12.5 11.7239 12.2761 11.5 12 11.5C11.7239 11.5 11.5 11.7239 11.5 12C11.5 12.2761 11.7239 12.5 12 12.5Z', fill: 'currentColor' },
+    { d: 'M12 20.5C12.2761 20.5 12.5 20.2761 12.5 20C12.5 19.7239 12.2761 19.5 12 19.5C11.7239 19.5 11.5 19.7239 11.5 20C11.5 20.2761 11.7239 20.5 12 20.5Z', fill: 'currentColor' },
+    { d: 'M12 4.5C12.2761 4.5 12.5 4.27614 12.5 4C12.5 3.72386 12.2761 3.5 12 3.5C11.7239 3.5 11.5 3.72386 11.5 4C11.5 4.27614 11.7239 4.5 12 4.5Z', fill: 'currentColor' },
+  ],
+  share: ['M18 22C19.6569 22 21 20.6569 21 19C21 17.3431 19.6569 16 18 16C16.3431 16 15 17.3431 15 19C15 20.6569 16.3431 22 18 22Z', 'M18 8C19.6569 8 21 6.65685 21 5C21 3.34315 19.6569 2 18 2C16.3431 2 15 3.34315 15 5C15 6.65685 16.3431 8 18 8Z', 'M6 15C7.65685 15 9 13.6569 9 12C9 10.3431 7.65685 9 6 9C4.34315 9 3 10.3431 3 12C3 13.6569 4.34315 15 6 15Z', 'M15.5 6.5L8.5 10.5', 'M8.5 13.5L15.5 17.5'],
+  download: ['M6 20L18 20', 'M12 4V16M12 16L15.5 12.5M12 16L8.5 12.5'],
+  'arrow-up': ['M6 15L12 9L18 15'],
+  'arrow-down': ['M6 9L12 15L18 9'],
+  feed: ['M7 18H10.5H14', 'M7 14H7.5H8', 'M7 10H8.5H10', 'M7 2L16.5 2L21 6.5V19', 'M3 20.5V6.5C3 5.67157 3.67157 5 4.5 5H14.2515C14.4106 5 14.5632 5.06321 14.6757 5.17574L17.8243 8.32426C17.9368 8.43679 18 8.5894 18 8.74853V20.5C18 21.3284 17.3284 22 16.5 22H4.5C3.67157 22 3 21.3284 3 20.5Z', 'M14 5V8.4C14 8.73137 14.2686 9 14.6 9H18'],
+  'check-all': ['M1.5 12.5L5.57574 16.5757C5.81005 16.8101 6.18995 16.8101 6.42426 16.5757L9 14', 'M16 7L12 11', 'M7 12L11.5757 16.5757C11.8101 16.8101 12.1899 16.8101 12.4243 16.5757L22 7'],
+  copy: ['M19.4 20H9.6C9.26863 20 9 19.7314 9 19.4V9.6C9 9.26863 9.26863 9 9.6 9H19.4C19.7314 9 20 9.26863 20 9.6V19.4C20 19.7314 19.7314 20 19.4 20Z', 'M15 9V4.6C15 4.26863 14.7314 4 14.4 4H4.6C4.26863 4 4 4.26863 4 4.6V14.4C4 14.7314 4.26863 15 4.6 15H9'],
+  external: ['M21 3L15 3M21 3L12 12M21 3V9', 'M21 13V19C21 20.1046 20.1046 21 19 21H5C3.89543 21 3 20.1046 3 19V5C3 3.89543 3.89543 3 5 3H11'],
+  filter: ['M3.99961 3H19.9997C20.552 3 20.9997 3.44764 20.9997 3.99987L20.9999 5.58569C21 5.85097 20.8946 6.10538 20.707 6.29295L14.2925 12.7071C14.105 12.8946 13.9996 13.149 13.9996 13.4142L13.9996 19.7192C13.9996 20.3698 13.3882 20.8472 12.7571 20.6894L10.7571 20.1894C10.3119 20.0781 9.99961 19.6781 9.99961 19.2192L9.99961 13.4142C9.99961 13.149 9.89425 12.8946 9.70672 12.7071L3.2925 6.29289C3.10496 6.10536 2.99961 5.851 2.99961 5.58579V4C2.99961 3.44772 3.44732 3 3.99961 3Z'],
+  'topic-ai': ['M7 14C5.34315 14 4 15.3431 4 17C4 18.6569 5.34315 20 7 20C7.35064 20 7.68722 19.9398 8 19.8293', 'M4.26392 15.6046C2.9243 14.9582 2.00004 13.587 2.00004 12C2.00004 10.7883 2.53877 9.70251 3.38978 8.96898', 'M3.42053 8.8882C3.1549 8.49109 3 8.01363 3 7.5C3 6.11929 4.11929 5 5.5 5C6.06291 5 6.58237 5.18604 7.00024 5.5', 'M7.23769 5.56533C7.08524 5.24215 7 4.88103 7 4.5C7 3.11929 8.11929 2 9.5 2C10.8807 2 12 3.11929 12 4.5V20', 'M8 20C8 21.1046 8.89543 22 10 22C11.1046 22 12 21.1046 12 20', 'M12 7C12 8.65685 13.3431 10 15 10', 'M17 14C18.6569 14 20 15.3431 20 17C20 18.6569 18.6569 20 17 20C16.6494 20 16.3128 19.9398 16 19.8293', 'M19.7361 15.6046C21.0757 14.9582 22 13.587 22 12C22 10.7883 21.4612 9.70251 20.6102 8.96898', 'M20.5795 8.8882C20.8451 8.49109 21 8.01363 21 7.5C21 6.11929 19.8807 5 18.5 5C17.9371 5 17.4176 5.18604 16.9998 5.5', 'M12 4.5C12 3.11929 13.1193 2 14.5 2C15.8807 2 17 3.11929 17 4.5C17 4.88103 16.9148 5.24215 16.7623 5.56533', 'M16 20C16 21.1046 15.1046 22 14 22C12.8954 22 12 21.1046 12 20'],
+  'topic-electronics': ['M8 15.4V8.6C8 8.26863 8.26863 8 8.6 8H15.4C15.7314 8 16 8.26863 16 8.6V15.4C16 15.7314 15.7314 16 15.4 16H8.6C8.26863 16 8 15.7314 8 15.4Z', 'M20 4.6V19.4C20 19.7314 19.7314 20 19.4 20H4.6C4.26863 20 4 19.7314 4 19.4V4.6C4 4.26863 4.26863 4 4.6 4H19.4C19.7314 4 20 4.26863 20 4.6Z', 'M17 4V2M12 4V2M7 4V2M7 20V22M12 20V22M17 20V22M20 17H22M20 12H22M20 7H22M4 17H2M4 12H2M4 7H2'],
+  'topic-dev': ['M13.5 6L10 18.5', 'M6.5 8.5L3 12L6.5 15.5', 'M17.5 8.5L21 12L17.5 15.5'],
+  'topic-soft': ['M5 18L3.13036 4.91253C3.05646 4.39524 3.39389 3.91247 3.90398 3.79912L11.5661 2.09641C11.8519 2.03291 12.1481 2.03291 12.4339 2.09641L20.096 3.79912C20.6061 3.91247 20.9435 4.39524 20.8696 4.91252L19 18C18.9293 18.495 18.5 21.5 12 21.5C5.5 21.5 5.07071 18.495 5 18Z'],
+  'topic-science': ['M4.40434 13.6099C3.51517 13.1448 3 12.5924 3 12C3 10.3431 7.02944 9 12 9C16.9706 9 21 10.3431 21 12C21 12.7144 20.2508 13.3705 19 13.8858', 'M12 11.01L12.01 10.9989', 'M16.8827 6C16.878 4.97702 16.6199 4.25309 16.0856 3.98084C14.6093 3.22864 11.5832 6.20912 9.32664 10.6379C7.07005 15.0667 6.43747 19.2668 7.91374 20.019C8.44117 20.2877 9.16642 20.08 9.98372 19.5', 'M9.60092 4.25164C8.94056 3.86579 8.35719 3.75489 7.91369 3.98086C6.43742 4.73306 7.06999 8.93309 9.32658 13.3619C11.5832 17.7907 14.6092 20.7712 16.0855 20.019C17.3977 19.3504 17.0438 15.9577 15.3641 12.1016'],
+  'topic-world': ['M12 22C17.5228 22 22 17.5228 22 12C22 6.47715 17.5228 2 12 2C6.47715 2 2 6.47715 2 12C2 17.5228 6.47715 22 12 22Z', 'M2.5 12.5L8 14.5L7 18L8 21', 'M17 20.5L16.5 18L14 17V13.5L17 12.5L21.5 13', 'M19 5.5L18.5 7L15 7.5V10.5L17.5 9.5H19.5L21.5 10.5', 'M2.5 10.5L5 8.5L7.5 8L9.5 5L8.5 3'],
+  'topic-games': ['M17.5 17.5C20 21 23.9486 18.4151 23 15C21.5753 9.87113 20.8001 7.01556 20.3969 5.50793C20.1597 4.62136 19.3562 4 18.4384 4L5.56155 4C4.64382 4 3.844 4.62481 3.62085 5.515C2.7815 8.86349 2.0326 11.8016 1.14415 15C0.195501 18.4151 4.14415 21 6.64415 17.5', 'M18 8.5L18.0111 8.51M16.49 7L16.5011 7.01M16.49 10L16.5011 10.01M15 8.5L15.0111 8.51M7 7V10M5.5 8.5H8.5', 'M8 16C9.10457 16 10 15.1046 10 14C10 12.8954 9.10457 12 8 12C6.89543 12 6 12.8954 6 14C6 15.1046 6.89543 16 8 16Z', 'M16 16C17.1046 16 18 15.1046 18 14C18 12.8954 17.1046 12 16 12C14.8954 12 14 12.8954 14 14C14 15.1046 14.8954 16 16 16Z'],
+  'topic-default': ['M10 3L6 21', 'M20.5 16H2.5', 'M22 7H4', 'M18 3L14 21'],
+  edit: ['M14.3632 5.65156L15.8431 4.17157C16.6242 3.39052 17.8905 3.39052 18.6716 4.17157L20.0858 5.58579C20.8668 6.36683 20.8668 7.63316 20.0858 8.41421L18.6058 9.8942M14.3632 5.65156L4.74749 15.2672C4.41542 15.5993 4.21079 16.0376 4.16947 16.5054L3.92738 19.2459C3.87261 19.8659 4.39148 20.3848 5.0115 20.33L7.75191 20.0879C8.21972 20.0466 8.65806 19.8419 8.99013 19.5099L18.6058 9.8942M14.3632 5.65156L18.6058 9.8942'],
+  reddit: [
+    'M4.5 13.5c0-3.15 3.3-5.4 7.5-5.4s7.5 2.25 7.5 5.4c0 3.15-3.3 5.4-7.5 5.4s-7.5-2.25-7.5-5.4Zm7.5-5.4 1.35-4.2 3.6.9',
+    { cx: '9.3', cy: '13.05', r: '1.05' },
+    { cx: '14.7', cy: '13.05', r: '1.05' },
+  ],
+};
+
 function createSvgIcon(name) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.classList.add('ico');
-  svg.setAttribute('viewBox', '0 0 16 16');
+  svg.setAttribute('viewBox', '0 0 24 24');
   svg.setAttribute('aria-hidden', 'true');
 
   if (name === 'bookmark' || name === 'bookmark-filled') {
-    const d = 'M4 2.5h8a.5.5 0 0 1 .5.5v10.5L8 10.8l-4.5 2.7V3a.5.5 0 0 1 .5-.5Z';
+    const d = 'M5 21V5C5 3.89543 5.89543 3 7 3H17C18.1046 3 19 3.89543 19 5V21L13.0815 17.1953C12.4227 16.7717 11.5773 16.7717 10.9185 17.1953L5 21Z';
     const fillPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
     fillPath.setAttribute('class', 'bm-fill');
     fillPath.setAttribute('d', d);
@@ -338,160 +375,30 @@ function createSvgIcon(name) {
     strokePath.setAttribute('d', d);
     if (name === 'bookmark-filled') svg.classList.add('is-filled');
     svg.append(fillPath, strokePath);
-  } else if (name === 'telegram') {
-    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    path.setAttribute('d', 'M14 3.2 2 8l4.2 1.4L12 5.2 7.6 10v3.2l2.1-2.1 2.5 1.4L14 3.2Z');
-    svg.appendChild(path);
-  } else if (name === 'rss') {
-    for (const d of ['M3 7.5A5.5 5.5 0 0 1 8.5 13', 'M3 3.5A9.5 9.5 0 0 1 12.5 13']) {
+    return svg;
+  }
+
+  const items = ICONOIR_PATHS[name] || ICONOIR_PATHS['topic-default'];
+  for (const item of items) {
+    if (typeof item === 'string') {
       const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-      p.setAttribute('d', d);
+      p.setAttribute('d', item);
       svg.appendChild(p);
-    }
-    const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-    c.setAttribute('cx', '3.5');
-    c.setAttribute('cy', '12.5');
-    c.setAttribute('r', '0.9');
-    c.setAttribute('fill', 'currentColor');
-    svg.appendChild(c);
-  } else if (name === 'trash') {
-    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    path.setAttribute('d', 'M2.5 4h11M6 4V2.5h4V4M4.5 4l.7 9.5h5.6L11.5 4');
-    svg.appendChild(path);
-  } else if (name === 'alert') {
-    const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-    circle.setAttribute('cx', '8');
-    circle.setAttribute('cy', '8');
-    circle.setAttribute('r', '6');
-    const line = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    line.setAttribute('d', 'M8 5v3.6');
-    const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-    dot.setAttribute('cx', '8');
-    dot.setAttribute('cy', '11.2');
-    dot.setAttribute('r', '0.6');
-    dot.setAttribute('fill', 'currentColor');
-    svg.append(circle, line, dot);
-  } else if (name === 'close') {
-    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    path.setAttribute('d', 'M4.5 4.5 11.5 11.5M11.5 4.5 4.5 11.5');
-    svg.appendChild(path);
-  } else if (name === 'eye-off') {
-    const eye = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    eye.setAttribute('d', 'M2.2 8s2.3-3.6 5.8-3.6S13.8 8 13.8 8s-2.3 3.6-5.8 3.6S2.2 8 2.2 8Z');
-    const slash = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    slash.setAttribute('d', 'M3 13 13 3');
-    svg.append(eye, slash);
-  } else if (name === 'more') {
-    for (const cy of ['3.5', '8', '12.5']) {
+    } else if (item.cx !== undefined) {
       const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-      c.setAttribute('cx', '8');
-      c.setAttribute('cy', cy);
-      c.setAttribute('r', '1.15');
+      c.setAttribute('cx', item.cx);
+      c.setAttribute('cy', item.cy);
+      c.setAttribute('r', item.r);
       c.setAttribute('fill', 'currentColor');
       c.setAttribute('stroke', 'none');
       svg.appendChild(c);
+    } else if (item.d) {
+      const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      p.setAttribute('d', item.d);
+      if (item.fill) p.setAttribute('fill', item.fill);
+      svg.appendChild(p);
     }
-  } else if (name === 'share') {
-    for (const [cx, cy] of [['12', '3.5'], ['4', '8'], ['12', '12.5']]) {
-      const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-      c.setAttribute('cx', cx);
-      c.setAttribute('cy', cy);
-      c.setAttribute('r', '1.6');
-      svg.appendChild(c);
-    }
-    const p1 = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    p1.setAttribute('d', 'm5.5 7.2 5-2.8M5.5 8.8l5 2.8');
-    svg.appendChild(p1);
-  } else if (name === 'download') {
-    const p1 = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    p1.setAttribute('d', 'M8 2.5v8M5 7.8 8 10.8l3-3M3 13h10');
-    svg.appendChild(p1);
-  } else if (name === 'arrow-up') {
-    const p1 = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    p1.setAttribute('d', 'm4.2 9.8 3.8-3.8 3.8 3.8');
-    svg.appendChild(p1);
-  } else if (name === 'arrow-down') {
-    const p1 = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    p1.setAttribute('d', 'm4.2 6.2 3.8 3.8 3.8-3.8');
-    svg.appendChild(p1);
-  } else if (name === 'reddit') {
-    const body = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    body.setAttribute('d', 'M3 9c0-2.1 2.2-3.6 5-3.6s5 1.5 5 3.6c0 2.1-2.2 3.6-5 3.6S3 11.1 3 9Zm5-3.6.9-2.8 2.4.6');
-    const e1 = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-    e1.setAttribute('cx', '6.2'); e1.setAttribute('cy', '8.7'); e1.setAttribute('r', '0.7'); e1.setAttribute('fill', 'currentColor'); e1.setAttribute('stroke', 'none');
-    const e2 = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-    e2.setAttribute('cx', '9.8'); e2.setAttribute('cy', '8.7'); e2.setAttribute('r', '0.7'); e2.setAttribute('fill', 'currentColor'); e2.setAttribute('stroke', 'none');
-    svg.append(body, e1, e2);
-  } else if (name === 'feed') {
-    const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-    rect.setAttribute('x', '2.5'); rect.setAttribute('y', '2.8'); rect.setAttribute('width', '11'); rect.setAttribute('height', '10.4'); rect.setAttribute('rx', '1.8');
-    const lines = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    lines.setAttribute('d', 'M5 6.4h6M5 9.4h4');
-    svg.append(rect, lines);
-  } else if (name === 'check-all') {
-    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    p.setAttribute('d', 'M2.2 8.4 5.2 11.4 10.6 4.8M7.6 11.4 13.8 4.8');
-    svg.appendChild(p);
-  } else if (name === 'copy') {
-    const r1 = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-    r1.setAttribute('x', '5.5'); r1.setAttribute('y', '5.5'); r1.setAttribute('width', '8'); r1.setAttribute('height', '8'); r1.setAttribute('rx', '1.4');
-    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    p.setAttribute('d', 'M10.5 5.5V3.9A1.4 1.4 0 0 0 9.1 2.5H3.9A1.4 1.4 0 0 0 2.5 3.9v5.2a1.4 1.4 0 0 0 1.4 1.4h1.6');
-    svg.append(r1, p);
-  } else if (name === 'external') {
-    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    p.setAttribute('d', 'M9.5 2.5h4v4M7 9l6.5-6.5M13.5 9.5v3.2a.8.8 0 0 1-.8.8H3.3a.8.8 0 0 1-.8-.8V3.3a.8.8 0 0 1 .8-.8h3.2');
-    svg.appendChild(p);
-  } else if (name === 'filter') {
-    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    p.setAttribute('d', 'M2.5 3.5h11l-4.2 5v4l-2.6-1.4V8.5l-4.2-5Z');
-    svg.appendChild(p);
-  } else if (name === 'topic-ai') {
-    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    p.setAttribute('d', 'M8 2.2 9.4 6.6 13.8 8 9.4 9.4 8 13.8 6.6 9.4 2.2 8 6.6 6.6Z');
-    svg.appendChild(p);
-  } else if (name === 'topic-electronics') {
-    const r = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-    r.setAttribute('x', '4.5'); r.setAttribute('y', '4.5'); r.setAttribute('width', '7'); r.setAttribute('height', '7'); r.setAttribute('rx', '1');
-    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    p.setAttribute('d', 'M6.5 2.3v2.2M9.5 2.3v2.2M6.5 11.5v2.2M9.5 11.5v2.2M2.3 6.5h2.2M2.3 9.5h2.2M11.5 6.5h2.2M11.5 9.5h2.2');
-    svg.append(r, p);
-  } else if (name === 'topic-dev') {
-    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    p.setAttribute('d', 'm5.5 4.5-3.3 3.5 3.3 3.5M10.5 4.5l3.3 3.5-3.3 3.5M9 3.5 7 12.5');
-    svg.appendChild(p);
-  } else if (name === 'topic-soft') {
-    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    p.setAttribute('d', 'M8 2.2 13 4.2v3.7c0 3.2-2.1 5.1-5 5.9-2.9-.8-5-2.7-5-5.9V4.2L8 2.2Z');
-    svg.appendChild(p);
-  } else if (name === 'topic-science') {
-    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    p.setAttribute('d', 'M6.2 2.5h3.6M6.8 2.5v3.4L3.5 12a1 1 0 0 0 .9 1.5h7.2a1 1 0 0 0 .9-1.5L9.2 5.9V2.5');
-    svg.appendChild(p);
-  } else if (name === 'topic-world') {
-    const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-    c.setAttribute('cx', '8'); c.setAttribute('cy', '8'); c.setAttribute('r', '5.5');
-    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    p.setAttribute('d', 'M2.7 8h10.6M8 2.5a7.5 7.5 0 0 1 0 11M8 2.5a7.5 7.5 0 0 0 0 11');
-    svg.append(c, p);
-  } else if (name === 'topic-games') {
-    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    p.setAttribute('d', 'M3.5 6.2A2.2 2.2 0 0 1 5.6 4.5h4.8a2.2 2.2 0 0 1 2.1 1.7l.8 4a1.6 1.6 0 0 1-2.6 1.5L9.2 10.5H6.8l-1.5 1.2A1.6 1.6 0 0 1 2.7 10.2l.8-4Z');
-    const l = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    l.setAttribute('d', 'M5.5 6.8v1.6M4.7 7.6h1.6');
-    const d1 = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-    d1.setAttribute('cx', '10.4'); d1.setAttribute('cy', '7.6'); d1.setAttribute('r', '0.65'); d1.setAttribute('fill', 'currentColor'); d1.setAttribute('stroke', 'none');
-    svg.append(p, l, d1);
-  } else if (name === 'topic-default') {
-    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    p.setAttribute('d', 'M4.5 6.2h7.5M4 9.8h7.5M6.8 3.2 5.4 12.8M10.6 3.2 9.2 12.8');
-    svg.appendChild(p);
-  } else if (name === 'edit') {
-    const p1 = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    p1.setAttribute('d', 'M11.5 2.5 13.5 4.5 5.5 12.5H3.5v-2l8-8Z');
-    svg.appendChild(p1);
   }
-
   return svg;
 }
 
