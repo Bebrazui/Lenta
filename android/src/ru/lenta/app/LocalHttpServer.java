@@ -442,6 +442,12 @@ public final class LocalHttpServer {
                 return;
             }
 
+            if ("POST".equals(method) && "/api/ota/ack".equals(path)) {
+                pendingWebReload = false;
+                sendJson(out, 200, buildOtaStatusJson().toString());
+                return;
+            }
+
             if ("POST".equals(method) && "/api/ota/install-apk".equals(path)) {
                 performApkDownloadAndInstall();
                 sendJson(out, 200, "{\"started\":true}");
@@ -806,6 +812,9 @@ public final class LocalHttpServer {
         String name = clean.startsWith("/") ? clean.substring(1) : clean;
         try {
             byte[] data = readBundledOrOtaAsset(name);
+            if ("index.html".equals(name)) {
+                pendingWebReload = false;
+            }
             String cacheHeader = name.endsWith(".woff2") ? "no-cache" : "no-store, must-revalidate";
             sendBytes(out, 200, guessMime(clean), data, cacheHeader);
         } catch (Exception e) {

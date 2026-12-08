@@ -153,6 +153,10 @@ body {
   font-family: var(--font-sans);
   font-size: 15px;
   line-height: 1.45;
+  overscroll-behavior: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
 }
@@ -178,20 +182,34 @@ body {
   border-radius: var(--radius-pill);
 }
 
-::-webkit-scrollbar-thumb:hover {
-  background-color: var(--text-dim);
+@media (hover: hover) {
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: var(--text-dim);
+  }
 }
 
 button,
 input,
-select {
+select,
+textarea {
   font: inherit;
   color: inherit;
+}
+
+input,
+textarea,
+select {
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 img {
   display: block;
   max-width: 100%;
+  -webkit-user-drag: none;
+  user-drag: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .ico {
@@ -315,8 +333,10 @@ img {
   background-color: transparent;
 }
 
-.topbar.is-scrolled .topbar-actions .pill-btn:not(.is-active):hover {
-  background-color: var(--bg-active);
+@media (hover: hover) {
+  .topbar.is-scrolled .topbar-actions .pill-btn:not(.is-active):hover {
+    background-color: var(--bg-active);
+  }
 }
 
 .topbar.is-search-open {
@@ -426,8 +446,10 @@ img {
   touch-action: none;
 }
 
-.seg-btn:hover {
-  color: var(--text-primary);
+@media (hover: hover) {
+  .seg-btn:hover {
+    color: var(--text-primary);
+  }
 }
 
 .seg-btn.is-active {
@@ -527,9 +549,11 @@ img {
   white-space: nowrap;
 }
 
-.pill-btn:hover {
-  background-color: var(--bg-hover);
-  color: var(--text-primary);
+@media (hover: hover) {
+  .pill-btn:hover {
+    background-color: var(--bg-hover);
+    color: var(--text-primary);
+  }
 }
 
 .icon-btn {
@@ -547,11 +571,17 @@ img {
   text-decoration: none;
 }
 
-.icon-btn:hover,
 .icon-btn:focus-visible {
   background-color: var(--bg-hover);
   color: var(--text-primary);
   outline: none;
+}
+
+@media (hover: hover) {
+  .icon-btn:hover {
+    background-color: var(--bg-hover);
+    color: var(--text-primary);
+  }
 }
 
 .icon-btn[aria-pressed="true"] {
@@ -618,8 +648,10 @@ img {
   transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-#btn-search-toggle:hover .ico {
-  transform: rotate(-14deg);
+@media (hover: hover) {
+  #btn-search-toggle:hover .ico {
+    transform: rotate(-14deg);
+  }
 }
 
 /* Поиск */
@@ -769,9 +801,11 @@ img {
   cursor: pointer;
 }
 
-.notice-close:hover {
-  color: var(--text-primary);
-  background-color: var(--bg-hover);
+@media (hover: hover) {
+  .notice-close:hover {
+    color: var(--text-primary);
+    background-color: var(--bg-hover);
+  }
 }
 
 .notice-action {
@@ -811,8 +845,10 @@ img {
   cursor: pointer;
 }
 
-.news-card:hover {
-  background-color: var(--bg-card-subtle);
+@media (hover: hover) {
+  .news-card:hover {
+    background-color: var(--bg-card-subtle);
+  }
 }
 
 .news-card.is-read .card-title {
@@ -1013,9 +1049,11 @@ img {
   height: 15px;
 }
 
-.bookmark-btn:hover {
-  background-color: var(--bg-hover);
-  color: var(--text-primary);
+@media (hover: hover) {
+  .bookmark-btn:hover {
+    background-color: var(--bg-hover);
+    color: var(--text-primary);
+  }
 }
 
 .bookmark-btn.is-saved {
@@ -1054,9 +1092,11 @@ img {
   cursor: pointer;
 }
 
-.card-more-btn:hover {
-  background-color: var(--bg-hover);
-  color: var(--text-primary);
+@media (hover: hover) {
+  .card-more-btn:hover {
+    background-color: var(--bg-hover);
+    color: var(--text-primary);
+  }
 }
 
 .card-menu {
@@ -1096,8 +1136,10 @@ img {
   white-space: nowrap;
 }
 
-.card-menu-item:hover {
-  background-color: var(--bg-active);
+@media (hover: hover) {
+  .card-menu-item:hover {
+    background-color: var(--bg-active);
+  }
 }
 
 .card-menu-item .ico {
@@ -1226,8 +1268,10 @@ img {
   cursor: pointer;
 }
 
-.topic-card-btn:hover {
-  background-color: var(--bg-hover);
+@media (hover: hover) {
+  .topic-card-btn:hover {
+    background-color: var(--bg-hover);
+  }
 }
 
 .topic-card-btn.is-selected {
@@ -1272,9 +1316,11 @@ img {
   color: var(--text-body);
 }
 
-.action-secondary:hover {
-  background-color: var(--bg-hover);
-  color: var(--text-primary);
+@media (hover: hover) {
+  .action-secondary:hover {
+    background-color: var(--bg-hover);
+    color: var(--text-primary);
+  }
 }
 
 .action-primary:disabled,
@@ -1362,7 +1408,7 @@ img {
   min-height: 0;
   width: 100%;
   overflow-y: auto;
-  overscroll-behavior-y: contain;
+  overscroll-behavior: none;
   -webkit-overflow-scrolling: touch;
 }
 
@@ -1389,8 +1435,10 @@ img {
   cursor: pointer;
 }
 
-.sheet-back-btn:hover {
-  background-color: var(--bg-hover);
+@media (hover: hover) {
+  .sheet-back-btn:hover {
+    background-color: var(--bg-hover);
+  }
 }
 
 .sheet-actions {
@@ -1665,8 +1713,10 @@ img {
   border-bottom: none;
 }
 
-.settings-menu-row:hover {
-  background-color: var(--bg-hover);
+@media (hover: hover) {
+  .settings-menu-row:hover {
+    background-color: var(--bg-hover);
+  }
 }
 
 .settings-menu-row:active {
@@ -1865,9 +1915,11 @@ img {
   height: 15px;
 }
 
-.mini-btn:hover {
-  background-color: var(--bg-active);
-  color: var(--text-primary);
+@media (hover: hover) {
+  .mini-btn:hover {
+    background-color: var(--bg-active);
+    color: var(--text-primary);
+  }
 }
 
 .mini-btn.is-on {
@@ -1875,9 +1927,11 @@ img {
   color: var(--bg-page);
 }
 
-.mini-btn.is-danger:hover {
-  background-color: var(--danger-bg);
-  color: var(--danger);
+@media (hover: hover) {
+  .mini-btn.is-danger:hover {
+    background-color: var(--danger-bg);
+    color: var(--danger);
+  }
 }
 
 .source-item-info {
@@ -1979,8 +2033,10 @@ img {
   width: 100%;
 }
 
-.history-item:hover {
-  background-color: var(--bg-hover);
+@media (hover: hover) {
+  .history-item:hover {
+    background-color: var(--bg-hover);
+  }
 }
 
 .history-item:active {
@@ -2042,9 +2098,15 @@ button,
   -webkit-user-select: none;
 }
 
-.reader-body {
+.reader-body,
+.reader-body * {
   user-select: text;
   -webkit-user-select: text;
+}
+
+.reader-body img {
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .news-card {
@@ -2085,9 +2147,11 @@ button,
   cursor: pointer;
 }
 
-.delete-btn:hover {
-  background-color: var(--danger-bg);
-  color: var(--danger);
+@media (hover: hover) {
+  .delete-btn:hover {
+    background-color: var(--danger-bg);
+    color: var(--danger);
+  }
 }
 
 .form-feedback {
@@ -2166,9 +2230,11 @@ button,
     width: 100%;
   }
 
-  .sidebar-row:hover {
-    background-color: var(--bg-hover);
-    color: var(--text-primary);
+  @media (hover: hover) {
+    .sidebar-row:hover {
+      background-color: var(--bg-hover);
+      color: var(--text-primary);
+    }
   }
 
   .sidebar-row.is-active {
@@ -2211,14 +2277,19 @@ button,
     transition: opacity 120ms ease, background-color 120ms ease, color 120ms ease;
   }
 
-  .sidebar-source-wrap:hover .sidebar-mute-btn,
   .sidebar-mute-btn:focus-visible {
     opacity: 1;
   }
 
-  .sidebar-mute-btn:hover {
-    background-color: var(--bg-hover);
-    color: var(--text-primary);
+  @media (hover: hover) {
+    .sidebar-source-wrap:hover .sidebar-mute-btn {
+      opacity: 1;
+    }
+
+    .sidebar-mute-btn:hover {
+      background-color: var(--bg-hover);
+      color: var(--text-primary);
+    }
   }
 
   .sidebar-reset-row {
@@ -2248,9 +2319,11 @@ button,
     cursor: pointer;
   }
 
-  .sidebar-action-btn:hover {
-    background-color: var(--bg-hover);
-    color: var(--text-primary);
+  @media (hover: hover) {
+    .sidebar-action-btn:hover {
+      background-color: var(--bg-hover);
+      color: var(--text-primary);
+    }
   }
 
   .feed-container {
@@ -2303,7 +2376,7 @@ button,
 
 
 /* Mobile ergonomics and larger touch targets. */
-button, a.icon-btn { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+button, a.icon-btn, .pill-btn, .mini-btn, .switch-btn, .bookmark-btn, .card-more-btn, .seg-btn { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 button > .ico { pointer-events: none; }
 .icon-btn { width: 44px; height: 44px; flex: 0 0 44px; }
 .pill-btn { min-height: 40px; } .seg-btn { min-height: 36px; }
@@ -2598,17 +2671,19 @@ html, body { width: 100%; max-width: 100%; overflow-x: clip; }
   cursor: default;
 }
 
-.profile-bar-col:hover .profile-bar-track {
-  background-color: var(--bg-hover);
-}
+@media (hover: hover) {
+  .profile-bar-col:hover .profile-bar-track {
+    background-color: var(--bg-hover);
+  }
 
-.profile-bar-col:hover:not(.is-today) .profile-bar-fill {
-  background-color: var(--text-body);
-}
+  .profile-bar-col:hover:not(.is-today) .profile-bar-fill {
+    background-color: var(--text-body);
+  }
 
-.profile-bar-col:hover .profile-bar-day,
-.profile-bar-col:hover .profile-bar-count {
-  color: var(--text-primary);
+  .profile-bar-col:hover .profile-bar-day,
+  .profile-bar-col:hover .profile-bar-count {
+    color: var(--text-primary);
+  }
 }
 
 .profile-bar-count {
@@ -2793,8 +2868,10 @@ html, body { width: 100%; max-width: 100%; overflow-x: clip; }
   cursor: pointer;
 }
 
-.profile-fav-remove:hover {
-  color: var(--danger);
+@media (hover: hover) {
+  .profile-fav-remove:hover {
+    color: var(--danger);
+  }
 }
 
 .profile-storage-row {

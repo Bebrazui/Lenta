@@ -2,14 +2,17 @@ package ru.lenta.app;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.content.ContentValues;
 import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
 import android.os.Message;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
+import android.provider.MediaStore;
 import android.provider.Settings;
 import android.view.View;
 import android.view.Window;
@@ -20,6 +23,11 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 
 public class MainActivity extends Activity {
     private WebView webView;
@@ -50,6 +58,10 @@ public class MainActivity extends Activity {
         webView.setBackgroundColor(Color.parseColor("#0e0e0e"));
         webView.setVerticalScrollBarEnabled(false);
         webView.setHorizontalScrollBarEnabled(false);
+        webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        webView.setLongClickable(false);
+        webView.setHapticFeedbackEnabled(false);
+        webView.setOnLongClickListener(v -> true);
 
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -57,6 +69,9 @@ public class MainActivity extends Activity {
         settings.setDatabaseEnabled(true);
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
+        settings.setSupportZoom(false);
+        settings.setBuiltInZoomControls(false);
+        settings.setDisplayZoomControls(false);
         settings.setSupportMultipleWindows(true);
         settings.setMediaPlaybackRequiresUserGesture(true);
         settings.setCacheMode(WebSettings.LOAD_DEFAULT);
@@ -197,6 +212,72 @@ public class MainActivity extends Activity {
                     vib.vibrate(VibrationEffect.createOneShot(Math.max(4, Math.min(ms, 40)), VibrationEffect.DEFAULT_AMPLITUDE));
                 }
             } catch (Exception ignored) {}
+        }
+
+        @JavascriptInterface
+        public void share(String title, String url) {
+            runOnUiThread(() -> {
+                try {
+                    Intent intent = new Intent(Intent.ACTION_SEND);
+                    intent.setType("text/plain");
+                    String t = title != null ? title.trim() : "";
+                    String u = url != null ? url.trim() : "";
+                    String body = (!t.isEmpty() && !u.isEmpty()) ? (t + "\n" + u) : (!u.isEmpty() ? u : t);
+                    if (!t.isEmpty()) intent.putExtra(Intent.EXTRA_SUBJECT, t);
+                    intent.putExtra(Intent.EXTRA_TEXT, body);
+                    startActivity(Intent.createChooser(intent, "Поделиться"));
+                } catch (Exception ignored) {}
+            });
+        }
+
+        @JavascriptInterface
+        public String saveExportFile(String fileName, String content) {
+            if (content == null) return "";
+            String cleanName = (fileName == null || fileName.trim().isEmpty())
+                    ? "lenta-backup.json"
+                    : fileName.replaceAll("[^a-zA-Z0-9._-]", "_");
+            byte[] bytes = content.getBytes(StandardCharsets.UTF_8);
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    ContentValues values = new ContentValues();
+                    values.put(MediaStore.Downloads.DISPLAY_NAME, cleanName);
+                    values.put(MediaStore.Downloads.MIME_TYPE, "application/json");
+                    values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Lenta");
+                    values.put(MediaStore.Downloads.IS_PENDING, 1);
+                    Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                    if (uri == null) return "";
+                    try (OutputStream os = getContentResolver().openOutputStream(uri)) {
+                        if (os == null) return "";
+                        os.write(bytes);
+                        os.flush();
+                    }
+                    values.clear();
+                    values.put(MediaStore.Downloads.IS_PENDING, 0);
+                    getContentResolver().update(uri, values, null, null);
+                    return "Download/Lenta/" + cleanName;
+                }
+                File pubDir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Lenta");
+                if (!pubDir.exists()) pubDir.mkdirs();
+                File target = new File(pubDir, cleanName);
+                try (FileOutputStream fos = new FileOutputStream(target)) {
+                    fos.write(bytes);
+                    fos.flush();
+                }
+                return target.getAbsolutePath();
+            } catch (Exception e) {
+                try {
+                    File appDir = new File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "Lenta");
+                    if (!appDir.exists()) appDir.mkdirs();
+                    File fallback = new File(appDir, cleanName);
+                    try (FileOutputStream fos = new FileOutputStream(fallback)) {
+                        fos.write(bytes);
+                        fos.flush();
+                    }
+                    return fallback.getAbsolutePath();
+                } catch (Exception ignored) {
+                    return "";
+                }
+            }
         }
     }
 }

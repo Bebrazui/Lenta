@@ -34,6 +34,7 @@ const state = {
   ignoreNextPopstate: false,
   otaAutoUpdate: localStorage.getItem(STORAGE_OTA_AUTO) !== '0',
   pendingAutoOtaReload: false,
+  pendingOtaWebVersion: '',
   savedScrollY: 0,
   entryReserveItems: Array.isArray(consumedReserve) ? consumedReserve : [],
   entryReserveIds: new Set((Array.isArray(consumedReserve) ? consumedReserve : []).map((i) => i && i.id).filter(Boolean)),
@@ -872,6 +873,10 @@ function closeAllCardMenus() {
 async function shareArticle(item) {
   const url = item.link || '';
   const title = item.title || 'Новость';
+  if (window.LentaNative && typeof window.LentaNative.share === 'function') {
+    window.LentaNative.share(title, url);
+    return;
+  }
   if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
     try {
       await navigator.share({ title, url });
@@ -2157,7 +2162,7 @@ function closeSheets({ fromPopState = false, immediate = false } = {}) {
     }
     if (state.pendingAutoOtaReload) {
       state.pendingAutoOtaReload = false;
-      location.reload();
+      applyWebOtaReload(state.pendingOtaWebVersion);
     }
   };
 
@@ -2512,6 +2517,10 @@ function bindEvents() {
   els.btnReaderPrev?.addEventListener('click', () => openReaderByOffset(-1));
   els.btnReaderNext?.addEventListener('click', () => openReaderByOffset(1));
 
+  document.addEventListener('dragstart', (e) => {
+    if (e.target && e.target.tagName === 'IMG') e.preventDefault();
+  });
+
   document.addEventListener('click', (e) => {
     if (!e.target.closest('.card-more-wrap')) closeAllCardMenus();
   });
@@ -2645,12 +2654,22 @@ function bindEvents() {
       sources: state.sources,
     };
     const json = JSON.stringify(backup, null, 2);
+    const fileName = `lenta-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    if (window.LentaNative && typeof window.LentaNative.saveExportFile === 'function') {
+      const savedPath = window.LentaNative.saveExportFile(fileName, json);
+      if (savedPath) {
+        showBackupFeedback(`Сохранено: ${savedPath}`);
+      } else {
+        showBackupFeedback('Не удалось сохранить файл в Загрузки.', true);
+      }
+      return;
+    }
     try {
       const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `lenta-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.download = fileName;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -3554,13 +3573,31 @@ function canApplyAutoOtaReload() {
   );
 }
 
+let otaReloading = false;
+
+async function applyWebOtaReload(version = '') {
+  if (otaReloading) return;
+  otaReloading = true;
+  if (version) {
+    try { sessionStorage.setItem('ota_reloaded_ver', String(version)); } catch { /* ignore */ }
+  }
+  try {
+    await Promise.race([
+      fetch('/api/ota/ack', { method: 'POST' }),
+      new Promise((resolve) => setTimeout(resolve, 350)),
+    ]);
+  } catch { /* ignore */ }
+  location.reload();
+}
+
 function presentOtaFeedUpdatePrompt(status) {
   if (!status) return;
   if (status.pendingReload || status.updatedWeb) {
+    if (status.webVersion) state.pendingOtaWebVersion = String(status.webVersion);
     showFeedNotice('Загружено обновление интерфейса.', {
       type: 'ota',
       actionLabel: 'Обновить',
-      onAction: () => location.reload(),
+      onAction: () => applyWebOtaReload(status.webVersion),
     });
     return;
   }
@@ -3609,8 +3646,9 @@ async function runAutoOtaCheck({ minIntervalMs = 60 * 1000, allowImmediateReload
     const nextStatus = await checkRes.json();
     applyOtaStatusUi(nextStatus);
     if (nextStatus.updatedWeb) {
+      state.pendingOtaWebVersion = String(nextStatus.webVersion || '');
       if (allowImmediateReload && canApplyAutoOtaReload()) {
-        location.reload();
+        await applyWebOtaReload(nextStatus.webVersion);
         return;
       }
       state.pendingAutoOtaReload = true;
@@ -3630,13 +3668,20 @@ async function initOtaUpdater() {
     if (res.ok) {
       const status = await res.json();
       applyOtaStatusUi(status);
-      if (state.otaAutoUpdate && status.pendingReload) {
-        if (canApplyAutoOtaReload()) {
-          location.reload();
-          return;
+      if (status.pendingReload) {
+        const ver = String(status.webVersion || '');
+        const alreadyReloaded = ver && sessionStorage.getItem('ota_reloaded_ver') === ver;
+        if (alreadyReloaded) {
+          fetch('/api/ota/ack', { method: 'POST' }).catch(() => {});
+        } else if (state.otaAutoUpdate) {
+          state.pendingOtaWebVersion = ver;
+          if (canApplyAutoOtaReload()) {
+            await applyWebOtaReload(ver);
+            return;
+          }
+          state.pendingAutoOtaReload = true;
+          presentOtaFeedUpdatePrompt(status);
         }
-        state.pendingAutoOtaReload = true;
-        presentOtaFeedUpdatePrompt(status);
       } else if (state.otaAutoUpdate && status.apkAvailable) {
         presentOtaFeedUpdatePrompt(status);
       }
@@ -3713,7 +3758,7 @@ function bindOtaEvents() {
   });
 
   els.btnOtaReload?.addEventListener('click', () => {
-    location.reload();
+    applyWebOtaReload(state.pendingOtaWebVersion);
   });
 
   els.btnOtaInstallApk?.addEventListener('click', async () => {
@@ -4194,7 +4239,7 @@ function startApp() {
     if (!document.hidden && navigator.onLine) {
       if (state.pendingAutoOtaReload && canApplyAutoOtaReload()) {
         state.pendingAutoOtaReload = false;
-        location.reload();
+        applyWebOtaReload(state.pendingOtaWebVersion);
         return;
       }
       if (Date.now() - state.updatedAt > 60 * 1000) fetchFeed(true);
@@ -4267,7 +4312,7 @@ function startApp() {
         if (wasProfile) {
           if (state.pendingAutoOtaReload) {
             state.pendingAutoOtaReload = false;
-            location.reload();
+            applyWebOtaReload(state.pendingOtaWebVersion);
             return;
           }
           if (state.sourcesDirty) {
