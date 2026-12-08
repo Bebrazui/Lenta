@@ -4699,7 +4699,21 @@ function startApp() {
       let activeList = TABS;
       let previewTab = state.activeTab;
 
+      const clearSortPress = () => {
+        sortControl.classList.remove('is-thumb-pressing');
+        tabButtons.forEach((btn) => btn?.classList.remove('is-pressing'));
+      };
+
       sortControl.addEventListener('pointerdown', (e) => {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        const pressedBtn = e.target instanceof Element ? e.target.closest('.seg-btn') : null;
+        clearSortPress();
+        if (pressedBtn) {
+          pressedBtn.classList.add('is-pressing');
+          if (pressedBtn.classList.contains('is-active')) {
+            sortControl.classList.add('is-thumb-pressing');
+          }
+        }
         if (e.pointerType === 'mouse') return;
         activeList = visibleTabs();
         pointerActive = true;
@@ -4722,6 +4736,7 @@ function startApp() {
         const dx = e.clientX - startX;
         if (!moved && Math.abs(dx) >= 4) {
           moved = true;
+          clearSortPress();
           sortControl.classList.add('is-dragging');
         }
         if (!moved) return;
@@ -4737,6 +4752,7 @@ function startApp() {
       });
 
       const releaseSlider = (e) => {
+        clearSortPress();
         if (!pointerActive) return;
         pointerActive = false;
         sortControl.classList.remove('is-dragging');
@@ -4758,6 +4774,9 @@ function startApp() {
 
       sortControl.addEventListener('pointerup', releaseSlider);
       sortControl.addEventListener('pointercancel', releaseSlider);
+      sortControl.addEventListener('pointerleave', (e) => {
+        if (e.pointerType === 'mouse' && !pointerActive) clearSortPress();
+      });
     }
 
     tabButtons.forEach((btn, idx) => {

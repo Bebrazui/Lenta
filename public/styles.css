@@ -437,6 +437,11 @@ img {
   transition: none;
 }
 
+.segmented-control.is-thumb-pressing .seg-thumb-fill,
+.segmented-control.is-dragging .seg-thumb-fill {
+  transform: scale(0.93);
+}
+
 .seg-btn {
   position: relative;
   z-index: 1;
@@ -450,8 +455,15 @@ img {
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
-  transition: color 140ms ease;
+  transform: scale(1);
+  transition: color 140ms ease, transform 110ms cubic-bezier(0.2, 0, 0, 1);
   touch-action: none;
+}
+
+.seg-btn:active,
+.seg-btn.is-pressing,
+.segmented-control.is-dragging .seg-btn.is-active {
+  transform: scale(0.93);
 }
 
 @media (hover: hover) {
@@ -2703,7 +2715,7 @@ html, body { width: 100%; max-width: 100%; overflow-x: clip; }
 @keyframes skeleton-shimmer { 0% { background-position: 100% 0; } 100% { background-position: -120% 0; } }
 @media (prefers-reduced-motion: reduce) {
   .skeleton-media, .skeleton-line { animation: none; }
-  .search-bar, .brand-cluster, .topbar-actions, .theme-icon-wrap, .theme-icon-wrap svg, #btn-search-toggle .ico, .profile-chart-tooltip, .card-context-backdrop, .card-context-clone, .card-context-menu { transition: none; }
+  .search-bar, .brand-cluster, .topbar-actions, .theme-icon-wrap, .theme-icon-wrap svg, #btn-search-toggle .ico, .profile-chart-tooltip, .card-context-backdrop, .card-context-clone, .card-context-menu, .seg-thumb, .seg-thumb-fill, .seg-btn { transition: none; }
   .ptr-indicator.is-loading .ptr-line-1, .ptr-indicator.is-loading .ptr-line-2 { animation: none; }
 }
 
