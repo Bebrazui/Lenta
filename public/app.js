@@ -428,6 +428,64 @@ function createSvgIcon(name) {
     const lines = document.createElementNS('http://www.w3.org/2000/svg', 'path');
     lines.setAttribute('d', 'M5 6.4h6M5 9.4h4');
     svg.append(rect, lines);
+  } else if (name === 'check-all') {
+    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    p.setAttribute('d', 'M2.2 8.4 5.2 11.4 10.6 4.8M7.6 11.4 13.8 4.8');
+    svg.appendChild(p);
+  } else if (name === 'copy') {
+    const r1 = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+    r1.setAttribute('x', '5.5'); r1.setAttribute('y', '5.5'); r1.setAttribute('width', '8'); r1.setAttribute('height', '8'); r1.setAttribute('rx', '1.4');
+    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    p.setAttribute('d', 'M10.5 5.5V3.9A1.4 1.4 0 0 0 9.1 2.5H3.9A1.4 1.4 0 0 0 2.5 3.9v5.2a1.4 1.4 0 0 0 1.4 1.4h1.6');
+    svg.append(r1, p);
+  } else if (name === 'external') {
+    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    p.setAttribute('d', 'M9.5 2.5h4v4M7 9l6.5-6.5M13.5 9.5v3.2a.8.8 0 0 1-.8.8H3.3a.8.8 0 0 1-.8-.8V3.3a.8.8 0 0 1 .8-.8h3.2');
+    svg.appendChild(p);
+  } else if (name === 'filter') {
+    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    p.setAttribute('d', 'M2.5 3.5h11l-4.2 5v4l-2.6-1.4V8.5l-4.2-5Z');
+    svg.appendChild(p);
+  } else if (name === 'topic-ai') {
+    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    p.setAttribute('d', 'M8 2.2 9.4 6.6 13.8 8 9.4 9.4 8 13.8 6.6 9.4 2.2 8 6.6 6.6Z');
+    svg.appendChild(p);
+  } else if (name === 'topic-electronics') {
+    const r = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+    r.setAttribute('x', '4.5'); r.setAttribute('y', '4.5'); r.setAttribute('width', '7'); r.setAttribute('height', '7'); r.setAttribute('rx', '1');
+    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    p.setAttribute('d', 'M6.5 2.3v2.2M9.5 2.3v2.2M6.5 11.5v2.2M9.5 11.5v2.2M2.3 6.5h2.2M2.3 9.5h2.2M11.5 6.5h2.2M11.5 9.5h2.2');
+    svg.append(r, p);
+  } else if (name === 'topic-dev') {
+    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    p.setAttribute('d', 'm5.5 4.5-3.3 3.5 3.3 3.5M10.5 4.5l3.3 3.5-3.3 3.5M9 3.5 7 12.5');
+    svg.appendChild(p);
+  } else if (name === 'topic-soft') {
+    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    p.setAttribute('d', 'M8 2.2 13 4.2v3.7c0 3.2-2.1 5.1-5 5.9-2.9-.8-5-2.7-5-5.9V4.2L8 2.2Z');
+    svg.appendChild(p);
+  } else if (name === 'topic-science') {
+    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    p.setAttribute('d', 'M6.2 2.5h3.6M6.8 2.5v3.4L3.5 12a1 1 0 0 0 .9 1.5h7.2a1 1 0 0 0 .9-1.5L9.2 5.9V2.5');
+    svg.appendChild(p);
+  } else if (name === 'topic-world') {
+    const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    c.setAttribute('cx', '8'); c.setAttribute('cy', '8'); c.setAttribute('r', '5.5');
+    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    p.setAttribute('d', 'M2.7 8h10.6M8 2.5a7.5 7.5 0 0 1 0 11M8 2.5a7.5 7.5 0 0 0 0 11');
+    svg.append(c, p);
+  } else if (name === 'topic-games') {
+    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    p.setAttribute('d', 'M3.5 6.2A2.2 2.2 0 0 1 5.6 4.5h4.8a2.2 2.2 0 0 1 2.1 1.7l.8 4a1.6 1.6 0 0 1-2.6 1.5L9.2 10.5H6.8l-1.5 1.2A1.6 1.6 0 0 1 2.7 10.2l.8-4Z');
+    const l = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    l.setAttribute('d', 'M5.5 6.8v1.6M4.7 7.6h1.6');
+    const d1 = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    d1.setAttribute('cx', '10.4'); d1.setAttribute('cy', '7.6'); d1.setAttribute('r', '0.65'); d1.setAttribute('fill', 'currentColor'); d1.setAttribute('stroke', 'none');
+    svg.append(p, l, d1);
+  } else if (name === 'topic-default') {
+    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    p.setAttribute('d', 'M4.5 6.2h7.5M4 9.8h7.5M6.8 3.2 5.4 12.8M10.6 3.2 9.2 12.8');
+    svg.appendChild(p);
   } else if (name === 'edit') {
     const p1 = document.createElementNS('http://www.w3.org/2000/svg', 'path');
     p1.setAttribute('d', 'M11.5 2.5 13.5 4.5 5.5 12.5H3.5v-2l8-8Z');
@@ -900,6 +958,108 @@ function closeAllCardMenus() {
   }
 }
 
+let activeCursorMenu = null;
+
+function closeCursorContextMenu() {
+  if (!activeCursorMenu) return;
+  activeCursorMenu.remove();
+  activeCursorMenu = null;
+}
+
+function openCursorContextMenu(clientX, clientY, defs) {
+  closeCursorContextMenu();
+  closeAllCardMenus();
+  closeAllTopicPickers();
+  if (!Array.isArray(defs) || defs.length === 0) return;
+
+  const menu = document.createElement('div');
+  menu.className = 'cursor-context-menu';
+  menu.setAttribute('role', 'menu');
+
+  for (const def of defs) {
+    if (!def) continue;
+    if (def.separator) {
+      const sep = document.createElement('div');
+      sep.className = 'cursor-context-sep';
+      sep.setAttribute('role', 'separator');
+      menu.appendChild(sep);
+      continue;
+    }
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'card-menu-item' + (def.danger ? ' is-danger' : '');
+    btn.setAttribute('role', 'menuitem');
+    if (def.icon) btn.appendChild(createSvgIcon(def.icon));
+    btn.appendChild(document.createTextNode(def.label));
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      closeCursorContextMenu();
+      haptic(5);
+      def.handler();
+    });
+    menu.appendChild(btn);
+  }
+
+  menu.style.left = '0px';
+  menu.style.top = '0px';
+  menu.style.visibility = 'hidden';
+  document.body.appendChild(menu);
+
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const rect = menu.getBoundingClientRect();
+  const x = Math.max(8, Math.min(clientX, vw - rect.width - 8));
+  const y = Math.max(8, Math.min(clientY, vh - rect.height - 8));
+  menu.style.left = `${x}px`;
+  menu.style.top = `${y}px`;
+  menu.style.visibility = '';
+  activeCursorMenu = menu;
+}
+
+async function copyTextWithToast(text, okMessage = 'Ссылка скопирована') {
+  if (!text) return;
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+      showToast(okMessage);
+      return;
+    }
+  } catch { /* fallback below */ }
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.setAttribute('readonly', '');
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  try { document.execCommand('copy'); } catch { /* ignore */ }
+  ta.remove();
+  showToast(okMessage);
+}
+
+function markItemsReadWithUndo(items, emptyMessage = 'Непрочитанных карточек сейчас нет') {
+  const targets = (Array.isArray(items) ? items : []).filter((item) => item && !isItemRead(item));
+  if (targets.length === 0) {
+    showToast(emptyMessage);
+    return 0;
+  }
+  const prevIds = new Set(state.readIds);
+  for (const item of targets) markAsRead(item);
+  renderSidebar();
+  renderFeed();
+  showToast(`Прочитано: ${targets.length}`, {
+    actionLabel: 'Вернуть',
+    durationMs: 4500,
+    onAction: () => {
+      state.readIds = prevIds;
+      saveJsonStorage(STORAGE_READ, Array.from(prevIds));
+      renderSidebar();
+      renderFeed();
+    },
+  });
+  return targets.length;
+}
+
 let activeCardContext = null;
 
 function buildCardActionDefs(item, card) {
@@ -1037,24 +1197,7 @@ async function shareArticle(item) {
       if (err && err.name === 'AbortError') return;
     }
   }
-  const shareText = url || title;
-  try {
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      await navigator.clipboard.writeText(shareText);
-      showToast('Ссылка скопирована');
-      return;
-    }
-  } catch { /* fallback below */ }
-  const ta = document.createElement('textarea');
-  ta.value = shareText;
-  ta.setAttribute('readonly', '');
-  ta.style.position = 'fixed';
-  ta.style.opacity = '0';
-  document.body.appendChild(ta);
-  ta.select();
-  try { document.execCommand('copy'); } catch { /* ignore */ }
-  ta.remove();
-  showToast('Ссылка скопирована');
+  await copyTextWithToast(url || title, 'Ссылка скопирована');
 }
 
 async function downloadArticleOffline(item, cardEl) {
@@ -1285,6 +1428,69 @@ function createNewsCard(item, isLead) {
   card.addEventListener('pointerup', cancelLongPress);
   card.addEventListener('pointercancel', cancelLongPress);
   card.addEventListener('pointerleave', cancelLongPress);
+
+  card.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const saved = isBookmarked(item.id);
+    const read = isItemRead(item);
+    const defs = [
+      {
+        label: saved ? 'Убрать из закладок' : 'В закладки',
+        icon: saved ? 'bookmark-filled' : 'bookmark',
+        handler: () => {
+          toggleBookmark(item);
+          const nowSaved = isBookmarked(item.id);
+          bmBtn.classList.toggle('is-saved', nowSaved);
+          bmBtn.setAttribute('aria-label', nowSaved ? 'Убрать из закладок' : 'Сохранить в закладки');
+        },
+      },
+      item.link ? {
+        label: 'Открыть оригинал',
+        icon: 'external',
+        handler: () => window.open(item.link, '_blank', 'noopener,noreferrer'),
+      } : null,
+      item.link ? {
+        label: 'Копировать ссылку',
+        icon: 'copy',
+        handler: () => copyTextWithToast(item.link, 'Ссылка скопирована'),
+      } : null,
+      { separator: true },
+      ...buildCardActionDefs(item, card).filter((d) => d.id !== 'hide'),
+      {
+        label: read ? 'Отметить непрочитанным' : 'Отметить прочитанным',
+        icon: 'eye-off',
+        handler: () => {
+          if (read) {
+            unmarkAsRead(item);
+            renderFeed();
+          } else {
+            markAsRead(item);
+            retireReadCard(card, { forceRemove: true });
+            showToast('Отмечено прочитанным', {
+              actionLabel: 'Вернуть',
+              durationMs: 4200,
+              onAction: () => {
+                unmarkAsRead(item);
+                renderFeed();
+              },
+            });
+          }
+        },
+      },
+      item.sourceId ? {
+        label: `Скрыть «${item.sourceName || 'источник'}»`,
+        icon: 'trash',
+        danger: true,
+        handler: () => {
+          if (state.activeFilter === item.sourceId) state.activeFilter = 'all';
+          toggleSource(item.sourceId, false);
+          showToast(`Источник «${item.sourceName || 'источник'}» скрыт`);
+        },
+      } : null,
+    ].filter(Boolean);
+    openCursorContextMenu(e.clientX, e.clientY, defs);
+  });
 
   card.addEventListener('click', (e) => {
     const suppressUntil = Number(card.dataset.suppressClickUntil || 0);
@@ -2827,12 +3033,25 @@ function bindEvents() {
     if (e.target && e.target.tagName === 'IMG') e.preventDefault();
   });
 
+  document.addEventListener('pointerdown', (e) => {
+    if (activeCursorMenu && !e.target.closest('.cursor-context-menu')) {
+      closeCursorContextMenu();
+    }
+  });
+  window.addEventListener('blur', closeCursorContextMenu);
+  window.addEventListener('resize', closeCursorContextMenu);
+  window.addEventListener('scroll', closeCursorContextMenu, { passive: true });
+
   document.addEventListener('click', (e) => {
     if (!e.target.closest('.card-more-wrap')) closeAllCardMenus();
     if (!e.target.closest('.topic-picker')) closeAllTopicPickers();
   });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
+      if (activeCursorMenu) {
+        closeCursorContextMenu();
+        return;
+      }
       if (activeCardContext) {
         closeCardContextMenu(false);
         return;
@@ -2938,23 +3157,7 @@ function bindEvents() {
 
   els.btnMarkAllRead?.addEventListener('click', () => {
     const targets = getFilteredItems().filter((item) => item && !isItemRead(item));
-    if (targets.length === 0) {
-      showToast('Непрочитанных карточек сейчас нет');
-      return;
-    }
-    const prevIds = new Set(state.readIds);
-    for (const item of targets) markAsRead(item);
-    renderFeed();
-    closeSheets();
-    showToast(`Прочитано: ${targets.length}`, {
-      actionLabel: 'Вернуть',
-      durationMs: 4500,
-      onAction: () => {
-        state.readIds = prevIds;
-        saveJsonStorage(STORAGE_READ, Array.from(prevIds));
-        renderFeed();
-      },
-    });
+    if (markItemsReadWithUndo(targets) > 0) closeSheets();
   });
 
   els.btnExportBackup?.addEventListener('click', async () => {
@@ -3078,7 +3281,7 @@ Object.assign(els, {
   sidebarTopicsMeta: document.getElementById('sidebar-topics-meta'),
   sidebarTopics: document.getElementById('sidebar-topics'),
   sidebarSources: document.getElementById('sidebar-sources'),
-  sidebarStatus: document.getElementById('sidebar-status'),
+  btnSidebarMarkRead: document.getElementById('btn-sidebar-mark-read'),
   btnSidebarAdd: document.getElementById('btn-sidebar-add'),
   btnSidebarManage: document.getElementById('btn-sidebar-manage'),
   sheetTopicsList: document.getElementById('sheet-topics-list'),
@@ -3255,6 +3458,16 @@ function selectSidebarFilter(nextFilter) {
   renderFeed();
 }
 
+const TOPIC_ICON_NAMES = {
+  ai: 'topic-ai',
+  electronics: 'topic-electronics',
+  dev: 'topic-dev',
+  soft: 'topic-soft',
+  science: 'topic-science',
+  world: 'topic-world',
+  games: 'topic-games',
+};
+
 function renderSidebar() {
   if (!els.sidebarTopics || !els.sidebarSources) return;
   const counts = computeSidebarCounts();
@@ -3288,26 +3501,94 @@ function renderSidebar() {
     els.sidebarTopicsMeta.textContent = `${state.preferences.selectedTopics.length} из ${state.topics.length}`;
   }
 
+  let maxTopicCount = 0;
+  for (const id of state.preferences.selectedTopics) {
+    maxTopicCount = Math.max(maxTopicCount, counts.topicCounts.get(id) || 0);
+  }
+
   els.sidebarTopics.replaceChildren();
   for (const id of state.preferences.topicOrder) {
     const topic = state.topics.find((entry) => entry.id === id);
     if (!topic || !state.preferences.selectedTopics.includes(id)) continue;
     const filterKey = 'topic:' + id;
     const count = counts.topicCounts.get(id) || 0;
+    const active = state.activeFilter === filterKey;
+    const pct = maxTopicCount > 0 ? Math.round((count / maxTopicCount) * 100) : 0;
+
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = 'sidebar-topic-chip'
-      + (state.activeFilter === filterKey ? ' is-active' : '')
+    button.className = 'sidebar-topic-row'
+      + (active ? ' is-active' : '')
       + (count === 0 ? ' is-empty' : '');
-    button.title = 'Фильтровать по теме';
+    button.title = 'ЛКМ — фильтр, ПКМ — действия';
+
     const labelEl = document.createElement('span');
+    labelEl.className = 'sidebar-topic-label';
     labelEl.textContent = topic.label;
+
+    const meterEl = document.createElement('span');
+    meterEl.className = 'sidebar-topic-meter';
+    const barEl = document.createElement('span');
+    barEl.className = 'sidebar-topic-bar';
+    const barFillEl = document.createElement('span');
+    barFillEl.className = 'sidebar-topic-bar-fill';
+    barFillEl.style.width = `${pct}%`;
+    barEl.appendChild(barFillEl);
     const countEl = document.createElement('span');
-    countEl.className = 'sidebar-chip-count';
+    countEl.className = 'sidebar-topic-count';
     countEl.textContent = String(count);
-    button.append(labelEl, countEl);
+    meterEl.append(barEl, countEl);
+
+    button.append(createSvgIcon(TOPIC_ICON_NAMES[id] || 'topic-default'), labelEl, meterEl);
     button.addEventListener('click', () => {
-      selectSidebarFilter(state.activeFilter === filterKey ? 'all' : filterKey);
+      selectSidebarFilter(active ? 'all' : filterKey);
+    });
+    button.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const defs = [
+        {
+          label: active ? 'Показать всю ленту' : 'Фильтровать по теме',
+          icon: 'filter',
+          handler: () => selectSidebarFilter(active ? 'all' : filterKey),
+        },
+        {
+          label: 'Отметить тему прочитанной',
+          icon: 'check-all',
+          handler: () => {
+            const topicItems = (state.items || []).filter((item) => item && item.topic === id);
+            markItemsReadWithUndo(topicItems, 'В этой теме нет непрочитанных');
+          },
+        },
+        { separator: true },
+        {
+          label: 'Отключить тему',
+          icon: 'eye-off',
+          danger: true,
+          handler: () => {
+            const prevSelected = [...state.preferences.selectedTopics];
+            state.preferences.selectedTopics = prevSelected.filter((tId) => tId !== id);
+            state.preferences.configured = true;
+            if (state.activeFilter === filterKey) state.activeFilter = 'all';
+            savePreferences();
+            renderPriorityList();
+            renderSidebar();
+            renderFeed();
+            showToast(`Тема «${topic.label}» отключена`, {
+              actionLabel: 'Вернуть',
+              durationMs: 4200,
+              onAction: () => {
+                state.preferences.selectedTopics = prevSelected;
+                savePreferences();
+                renderPriorityList();
+                renderSidebar();
+                renderFeed();
+              },
+            });
+          },
+        },
+      ];
+      openCursorContextMenu(e.clientX, e.clientY, defs);
     });
     els.sidebarTopics.appendChild(button);
   }
@@ -3318,29 +3599,31 @@ function renderSidebar() {
     const wrap = document.createElement('div');
     wrap.className = 'sidebar-source-wrap';
     const count = counts.sourceCounts.get(source.id) || 0;
+    const active = state.activeFilter === source.id;
+    const srcName = source.name || source.handle || source.url;
 
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'sidebar-row'
-      + (state.activeFilter === source.id ? ' is-active' : '')
+      + (active ? ' is-active' : '')
       + (count === 0 ? ' is-empty' : '');
-    button.title = 'Клик — фильтр по источнику';
+    button.title = 'ЛКМ — фильтр, ПКМ — действия';
     appendSourceIcon(button, source);
     const label = document.createElement('span');
-    label.textContent = source.name || source.handle || source.url;
+    label.textContent = srcName;
     const countEl = document.createElement('span');
     countEl.className = 'sidebar-row-count';
     countEl.textContent = String(count);
     button.append(label, countEl);
     button.addEventListener('click', () => {
-      selectSidebarFilter(state.activeFilter === source.id ? 'all' : source.id);
+      selectSidebarFilter(active ? 'all' : source.id);
     });
 
     const muteBtn = document.createElement('button');
     muteBtn.type = 'button';
     muteBtn.className = 'sidebar-mute-btn';
     muteBtn.title = 'Скрыть источник';
-    muteBtn.setAttribute('aria-label', 'Скрыть ' + label.textContent);
+    muteBtn.setAttribute('aria-label', 'Скрыть ' + srcName);
     muteBtn.appendChild(createSvgIcon('eye-off'));
     muteBtn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -3348,12 +3631,53 @@ function renderSidebar() {
       toggleSource(source.id, false);
     });
 
+    wrap.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const defs = [
+        {
+          label: active ? 'Показать всю ленту' : 'Фильтровать по источнику',
+          icon: 'filter',
+          handler: () => selectSidebarFilter(active ? 'all' : source.id),
+        },
+        {
+          label: 'Отметить канал прочитанным',
+          icon: 'check-all',
+          handler: () => {
+            const srcItems = (state.items || []).filter((item) => item && item.sourceId === source.id);
+            markItemsReadWithUndo(srcItems, 'В этом источнике нет непрочитанных');
+          },
+        },
+        source.url && /^https?:\/\//i.test(source.url) ? {
+          label: 'Открыть источник',
+          icon: 'external',
+          handler: () => window.open(source.url, '_blank', 'noopener,noreferrer'),
+        } : null,
+        { separator: true },
+        {
+          label: 'Скрыть источник',
+          icon: 'eye-off',
+          handler: () => {
+            if (state.activeFilter === source.id) state.activeFilter = 'all';
+            toggleSource(source.id, false);
+          },
+        },
+        {
+          label: 'Удалить источник',
+          icon: 'trash',
+          danger: true,
+          handler: () => deleteSource(source.id),
+        },
+      ].filter(Boolean);
+      openCursorContextMenu(e.clientX, e.clientY, defs);
+    });
+
     wrap.append(button, muteBtn);
     els.sidebarSources.appendChild(wrap);
   }
 
-  if (els.sidebarStatus) {
-    els.sidebarStatus.textContent = `${pluralRu(enabledSources.length, 'источник', 'источника', 'источников')}, ${pluralRu(counts.total, 'статья', 'статьи', 'статей')}`;
+  if (els.btnSidebarMarkRead) {
+    els.btnSidebarMarkRead.disabled = counts.total === 0;
   }
 }
 function closeAllTopicPickers(exceptEl = null) {
@@ -4929,6 +5253,9 @@ function startApp() {
     }
   });
   els.sourcesScroll?.addEventListener('scroll', () => closeAllTopicPickers(), { passive: true });
+  els.btnSidebarMarkRead?.addEventListener('click', () => {
+    markItemsReadWithUndo(getFilteredItems(), 'Непрочитанных карточек сейчас нет');
+  });
   els.btnSidebarAdd?.addEventListener('click', () => openSourcesSheet('sources'));
   els.btnSidebarManage?.addEventListener('click', openSourcesSheet);
   els.historySearchInput?.addEventListener('input', () => {
